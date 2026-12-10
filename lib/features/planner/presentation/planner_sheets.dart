@@ -10,13 +10,15 @@ import 'package:masamea/features/planner/domain/meal_plan_generator.dart';
 import 'package:masamea/features/planner/providers/planner_providers.dart';
 import 'package:masamea/features/recipes/providers/recipes_providers.dart';
 
-/// Bottom sheet pentru generarea planului săptămânal (cu opțiune Meal Prep / Resturi).
+/// Bottom sheet pentru generarea planului săptămânal (cu opțiuni Rețete de sală & Meal Prep).
 Future<PlanGenerationOptions?> showGeneratePlanSheet(
   BuildContext context, {
   required int lockedCount,
+  bool defaultGymMode = false,
 }) {
   var enableMealPrep = false;
   var extraDays = 1;
+  var onlyGymRecipes = defaultGymMode;
 
   return showModalBottomSheet<PlanGenerationOptions>(
     context: context,
@@ -46,6 +48,21 @@ Future<PlanGenerationOptions?> showGeneratePlanSheet(
                   ),
                 ),
                 const SizedBox(height: 16),
+                Card(
+                  child: SwitchListTile(
+                    secondary: const Icon(Icons.fitness_center_rounded),
+                    title: const Text(
+                      'Rețete dedicate de sală (ieftine & echilibrate)',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text(
+                      'Selectează mese clasice de sală cu pui, curcan, ouă, ton, brânză de vaci, iaurt grecesc, orez, cartofi, paste și ovăz.',
+                    ),
+                    value: onlyGymRecipes,
+                    onChanged: (v) => setState(() => onlyGymRecipes = v),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 Card(
                   child: SwitchListTile(
                     secondary: const Icon(Icons.kitchen_outlined),
@@ -91,6 +108,7 @@ Future<PlanGenerationOptions?> showGeneratePlanSheet(
                         PlanGenerationOptions(
                           enableMealPrep: enableMealPrep,
                           mealPrepExtraDays: extraDays,
+                          onlyGymRecipes: onlyGymRecipes,
                         ),
                       );
                     },

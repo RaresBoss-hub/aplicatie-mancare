@@ -136,8 +136,11 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
                         .nextWeek(),
                     onViewModeChanged: (m) =>
                         ref.read(plannerViewModeProvider.notifier).setMode(m),
-                    onGenerate: () =>
-                        _triggerGenerate(weekStart, lockedCount: lockedCount),
+                    onGenerate: () => _triggerGenerate(
+                      weekStart,
+                      lockedCount: lockedCount,
+                      defaultGymMode: prefs.eatingStyle == 'omnivor_gym',
+                    ),
                   ),
                   _WeekQuickStatsStrip(
                     prefs: prefs,
@@ -168,6 +171,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
                             onAction: () => _triggerGenerate(
                               weekStart,
                               lockedCount: 0,
+                              defaultGymMode: prefs.eatingStyle == 'omnivor_gym',
                             ),
                           )
                         : (viewMode == PlannerViewMode.week
@@ -206,10 +210,12 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
   Future<void> _triggerGenerate(
     DateTime weekStart, {
     required int lockedCount,
+    bool defaultGymMode = false,
   }) async {
     final opts = await showGeneratePlanSheet(
       context,
       lockedCount: lockedCount,
+      defaultGymMode: defaultGymMode,
     );
     if (opts == null || !mounted) return;
     await _runGeneration(weekStart, options: opts);
@@ -221,10 +227,11 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
   }) async {
     await _runGeneration(
       weekStart,
-      options: const PlanGenerationOptions(
+      options: PlanGenerationOptions(
         enableMealPrep: true,
         mealPrepExtraDays: 2,
         optimizeForBudget: true,
+        onlyGymRecipes: prefs.eatingStyle == 'omnivor_gym',
       ),
     );
   }
@@ -232,6 +239,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
   Future<void> _runGeneration(
     DateTime weekStart, {
     required PlanGenerationOptions options,
+    bool allowBudgetDialog = true,
   }) async {
     setState(() => _generating = true);
     await Future<void>.delayed(Duration.zero);
@@ -258,11 +266,14 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
         return;
       }
 
-      if (report.budgetExceeded && report.minimumEstimatedCost != null) {
+      if (allowBudgetDialog &&
+          report.budgetExceeded &&
+          report.minimumEstimatedCost != null) {
         await _showBudgetExceededDialog(
           weekStart: weekStart,
           minCost: report.minimumEstimatedCost!,
           budget: report.budgetRon ?? 0,
+          previousOptions: options,
         );
         return;
       }
@@ -270,7 +281,9 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Plan generat ($count mese) • ~${report.estimatedListCost.toStringAsFixed(0)} lei/săpt. (${report.dailyEstimatedCost.toStringAsFixed(1)} lei/zi) • ${report.uniqueNonStapleIngredients} ingrediente!',
+            report.budgetExceeded
+                ? 'Plan regenerat ($count mese) • minim estimat ~${report.estimatedListCost.toStringAsFixed(0)} lei/săpt. (${report.dailyEstimatedCost.toStringAsFixed(1)} lei/zi).'
+                : 'Plan generat ($count mese) • ~${report.estimatedListCost.toStringAsFixed(0)} lei/săpt. (${report.dailyEstimatedCost.toStringAsFixed(1)} lei/zi) • ${report.uniqueNonStapleIngredients} ingrediente!',
           ),
         ),
       );
@@ -283,29 +296,38 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
     required DateTime weekStart,
     required double minCost,
     required double budget,
+    required PlanGenerationOptions previousOptions,
   }) async {
     final prefs = await ref.read(appDatabaseProvider).getPreferences();
     if (!mounted) return;
     final suggestedBudget = ((minCost / 10).ceil() * 10).toDouble();
-    final lowerProtein = (prefs.weightKg * 1.6).round().clamp(70, 180);
     final currentTargets = NutritionCalculator.resolveEffectiveTargets(prefs);
+    final floorProtein = (prefs.weightKg * 1.5).round().clamp(70, 160);
+    final lowerProtein = (currentTargets.proteinGrams - 15)
+        .clamp(floorProtein, currentTargets.proteinGrams);
+    final canLowerProtein = lowerProtein <= currentTargets.proteinGrams - 5;
 
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Bugetul nu poate fi atins fără compromis'),
         content: Text(
-          'Pentru ținta ta (${prefs.householdSize} pers., ${currentTargets.targetKcal} kcal, ${currentTargets.proteinGrams}g proteine/zi), costul minim estimat e ${minCost.toStringAsFixed(0)} lei (bugetul tău: ${budget.toStringAsFixed(0)} lei).\n\nAlege cum vrei să continuăm:',
+          'Pentru ținta ta (${prefs.householdSize} pers., ${currentTargets.targetKcal} kcal, ${currentTargets.proteinGrams}g proteine/zi), '
+          'costul minim estimat e ${minCost.toStringAsFixed(0)} lei/săptămână (~${(minCost / 7).toStringAsFixed(1)} lei/zi), '
+          'față de bugetul tău de ${budget.toStringAsFixed(0)} lei/săptămână.'
+          '${prefs.householdSize > 1 ? '\n\nNotă: planul este setat pe ${prefs.householdSize} persoane!' : ''}'
+          '\n\nAlege cum vrei să continuăm:',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, 'accept'),
             child: const Text('Acceptă depășirea'),
           ),
-          OutlinedButton(
-            onPressed: () => Navigator.pop(ctx, 'lower_protein'),
-            child: Text('Scade proteinele la ${lowerProtein}g'),
-          ),
+          if (canLowerProtein)
+            OutlinedButton(
+              onPressed: () => Navigator.pop(ctx, 'lower_protein'),
+              child: Text('Scade proteinele la ${lowerProtein}g'),
+            ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, 'raise_budget'),
             child: Text('Crește bugetul la ${suggestedBudget.round()} lei'),
@@ -348,13 +370,16 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
             ),
           );
       if (!mounted) return;
+      // allowBudgetDialog: false previne orice buclă infinită!
       await _runGeneration(
         weekStart,
-        options: const PlanGenerationOptions(
+        options: PlanGenerationOptions(
           enableMealPrep: true,
           mealPrepExtraDays: 2,
           optimizeForBudget: true,
+          onlyGymRecipes: previousOptions.onlyGymRecipes,
         ),
+        allowBudgetDialog: false,
       );
     }
   }

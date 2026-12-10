@@ -196,6 +196,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                   ),
                 ),
                 ...[
+                  ('gym_budget', 'Sală ieftine'),
                   ('high_protein', 'High protein'),
                   ('meal_prep', 'Meal prep'),
                   ('post_antrenament', 'Post-antrenament'),
@@ -700,6 +701,7 @@ class _RecipeFilterSheetState extends ConsumerState<_RecipeFilterSheet> {
               spacing: 8,
               runSpacing: 8,
               children: const [
+                ('gym_budget', 'Sală ieftine'),
                 ('high_protein', 'High protein'),
                 ('meal_prep', 'Meal prep'),
                 ('post_antrenament', 'Post-antrenament'),

@@ -91,6 +91,16 @@ void main() {
       );
       expect(patrunjel.buyQty, 1);
       expect(patrunjel.buyUnit, 'legatura');
+
+      // Regresie: Pesto de busuioc (în grame) NU trebuie tratat ca legături de busuioc!
+      final pesto = PackageRounder.round(
+        name: 'Pesto de busuioc',
+        neededQty: 90,
+        neededUnit: 'g',
+        lidlAisle: 'conserve_bacanie',
+      );
+      expect(pesto.buyQty, 190);
+      expect(pesto.buyUnit, 'g');
     });
 
     test('rounds spinach to 200 g and arugula to 125 g packs', () {

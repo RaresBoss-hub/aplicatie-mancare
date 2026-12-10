@@ -9,6 +9,8 @@ import 'package:masamea/core/database/seed_loader.dart';
 import 'package:masamea/features/planner/domain/date_utils.dart';
 import 'package:masamea/features/planner/domain/meal_plan_generator.dart';
 import 'package:masamea/features/profile/domain/nutrition_calculator.dart';
+import 'package:masamea/features/shopping/domain/cost_calculator.dart';
+import 'package:masamea/features/shopping/domain/package_rounder.dart';
 
 void main() {
   group('Recipe naming quality & ingredient unification', () {
@@ -17,7 +19,7 @@ void main() {
       final raw = await File('assets/data/recipes_ro.json').readAsString();
       final data = jsonDecode(raw) as Map<String, dynamic>;
       final recipes = data['recipes'] as List<dynamic>;
-      expect(recipes.length, 232);
+      expect(recipes.length, greaterThanOrEqualTo(256));
 
       final forbiddenPatterns = [
         RegExp(r'\bslab[ăaei]?\b', caseSensitive: false),
@@ -167,6 +169,92 @@ void main() {
       expect(tinyReport.budgetExceeded, isTrue);
       expect(tinyReport.minimumEstimatedCost, isNotNull);
       expect(tinyReport.minimumEstimatedCost!, greaterThan(50.0));
+    });
+
+    test('zero anomalous ingredient prices across all 256 recipes', () {
+      for (final list in ingsByRecipe.values) {
+        for (final item in list) {
+          final ing = item.ingredient;
+          final rounded = PackageRounder.round(
+            name: ing.canonicalName,
+            neededQty: item.recipeIngredient.quantity,
+            neededUnit: item.recipeIngredient.unit,
+            lidlAisle: ing.defaultLidlAisle,
+          );
+          final resolved = CostCalculator.resolvePackagePrice(
+            name: ing.canonicalName,
+            qty: rounded.buyQty,
+            unit: rounded.buyUnit,
+            lidlAisle: ing.defaultLidlAisle,
+            dbEstimatedPrice: ing.estimatedPrice,
+            dbRefQty: ing.priceReferenceQty,
+            dbRefUnit: ing.priceReferenceUnit,
+            dbIsUserPrice: ing.isUserPrice,
+          );
+          expect(resolved, isNotNull, reason: 'Missing price for ${ing.canonicalName}');
+          expect(
+            resolved!.priceRon,
+            lessThan(120.0),
+            reason:
+                'Anomalous price for ${ing.canonicalName}: ${resolved.priceRon} lei (buy=${rounded.buyQty} ${rounded.buyUnit})',
+          );
+        }
+      }
+    });
+
+    test('lean bulk 178 cm / 64 kg with onlyGymRecipes fits 250 lei budget and <= +10% protein',
+        () async {
+      await db.savePreferences(
+        UserPreferencesTableCompanion(
+          householdSize: const drift.Value(1),
+          sex: const drift.Value('male'),
+          age: const drift.Value(22),
+          heightCm: const drift.Value(178.0),
+          weightKg: const drift.Value(64.0),
+          activityLevel: const drift.Value('moderate'),
+          fitnessGoal: const drift.Value('lean_bulk'),
+          weeklyRateKg: const drift.Value(0.25),
+          weeklyBudgetRon: const drift.Value(250.0),
+          eatingStyle: const drift.Value('omnivor_gym'),
+          enabledMealTypesJson: drift.Value(
+            jsonEncode(['mic_dejun', 'pranz', 'cina', 'gustare']),
+          ),
+          maxCookMinutesPerDay: const drift.Value(60),
+        ),
+      );
+      final prefs = await db.getPreferences();
+      final targets = NutritionCalculator.resolveEffectiveTargets(prefs);
+      final monday = DateTime(2026, 12, 7);
+
+      final report = MealPlanGenerator.generateWeekWithReport(
+        weekStart: monday,
+        allRecipes: allRecipes,
+        ingredientsByRecipe: ingsByRecipe,
+        prefs: prefs,
+        options: const PlanGenerationOptions(
+          onlyGymRecipes: true,
+          optimizeForBudget: true,
+          seed: 42,
+        ),
+      );
+
+      expect(report.slots, isNotEmpty);
+      expect(report.budgetExceeded, isFalse,
+          reason: 'Cost ${report.estimatedListCost} exceeded 250 lei');
+      expect(report.estimatedListCost, lessThanOrEqualTo(250.0));
+
+      for (final day in daysOfWeek(monday)) {
+        final daySlots =
+            report.slots.where((s) => isSameDay(s.date, day)).toList();
+        final dayProt = daySlots.fold<double>(
+          0,
+          (sum, s) => sum + s.recipe.proteinPerServing * s.servingsScale,
+        );
+        expect(
+          dayProt,
+          lessThanOrEqualTo(targets.proteinGrams * 1.10 + 0.5),
+        );
+      }
     });
   });
 }

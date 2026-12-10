@@ -154,13 +154,18 @@ class PackageRounder {
       );
     }
 
-    // 4. Verdețuri -> la legătură întreagă (rotunjire în sus)
-    if (unitKey == 'legatura' ||
-        norm.contains('patrunjel') ||
-        norm.contains('marar') ||
-        norm.contains('busuioc') ||
-        norm.contains('leustean') ||
-        norm.contains('coriandru')) {
+    // 4. Verdețuri proaspete -> la legătură întreagă (NU și pesto / sosuri măsurate la gram!)
+    final resolvedInputUnit = UnitsCatalog.resolve(unitKey);
+    final isFreshHerb = unitKey == 'legatura' ||
+        (!norm.contains('pesto') &&
+            resolvedInputUnit.dimension != UnitDimension.mass &&
+            resolvedInputUnit.dimension != UnitDimension.volume &&
+            (norm.contains('patrunjel') ||
+                norm.contains('marar') ||
+                norm.contains('busuioc') ||
+                norm.contains('leustean') ||
+                norm.contains('coriandru')));
+    if (isFreshHerb) {
       final buyCount = neededQty.ceil().clamp(1, 99);
       return RoundedPackage(
         neededQty: _round2(neededQty),

@@ -142,6 +142,7 @@ class PlanGenerationOptions {
     this.enableMealPrep = false,
     this.mealPrepExtraDays = 1,
     this.optimizeForBudget = false,
+    this.onlyGymRecipes = false,
     this.seed,
   });
 
@@ -150,6 +151,9 @@ class PlanGenerationOptions {
 
   /// Activează agresiv meal prep, refolosirea ingredientelor și înlocuirea rețetelor scumpe.
   final bool optimizeForBudget;
+
+  /// Folosește exclusiv rețete dedicate de sală (high-protein / gym_budget / meal_prep / bulk / cut).
+  final bool onlyGymRecipes;
   final int? seed;
 }
 
@@ -378,12 +382,19 @@ class MealPlanGenerator {
         ),
     };
 
-    final eligible = filterEligibleRecipes(
+    final baseEligible = filterEligibleRecipes(
       allRecipes: allRecipes,
       ingredientsByRecipe: ingredientsByRecipe,
       prefs: prefs,
       classifications: classifications,
     );
+    var eligible = baseEligible;
+    if (options.onlyGymRecipes) {
+      final gymOnly = baseEligible.where(_isGymRecipe).toList();
+      if (gymOnly.length >= 10) {
+        eligible = gymOnly;
+      }
+    }
     if (eligible.isEmpty) {
       return PlanGenerationResult(
         slots: const [],
@@ -1830,6 +1841,9 @@ class MealPlanGenerator {
 
       // 2. Surse de proteine & grupe preferate
       if (tightBudget) {
+        if (r.fitnessTags.contains('gym_budget')) {
+          score += 18.0;
+        }
         // Implicit preferă pui, curcan, ouă, ton, brânză de vaci, iaurt grecesc;
         // vita doar dacă bugetul permite generos.
         if (_budgetFriendlyProteins.contains(r.proteinSource) ||
@@ -2016,6 +2030,16 @@ class MealPlanGenerator {
     for (final s in cls.stapleIngredients) {
       stapleCounts[s] = (stapleCounts[s] ?? 0) + 1;
     }
+  }
+
+  static bool _isGymRecipe(Recipe r) {
+    if (r.id.startsWith('gym_')) return true;
+    final tags = r.fitnessTags;
+    return tags.contains('gym_budget') ||
+        tags.contains('high_protein') ||
+        tags.contains('post_antrenament') ||
+        tags.contains('bulk') ||
+        tags.contains('cut');
   }
 
   static double _roundScale(double v) => (v * 20).round() / 20.0;

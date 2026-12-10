@@ -187,8 +187,15 @@ class CostCalculator {
       if (normU == normRef) {
         return basePrice * (qty / refQty);
       }
+      // Dacă unitățile sunt incompatibile (ex. pachet vs. g), NU înmulți prețul cu grame!
+      // Întoarce prețul unui pachet de referință (sau număr mic de bucăți).
+      final uDim = UnitsCatalog.resolve(normU).dimension;
+      if (uDim == UnitDimension.mass || uDim == UnitDimension.volume) {
+        return basePrice;
+      }
+      return basePrice * qty.clamp(1.0, 20.0);
     }
-    return basePrice * qty;
+    return basePrice * qty.clamp(1.0, 20.0);
   }
 
   static double _round2(double v) => (v * 100).round() / 100;

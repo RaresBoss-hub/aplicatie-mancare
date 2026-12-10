@@ -173,21 +173,29 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                     },
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: const Text('High protein'),
-                    selected: filter.fitnessTagKey == 'high_protein',
-                    onSelected: (v) {
-                      setState(() => _visibleCount = _pageSize);
-                      ref.read(recipeFilterProvider.notifier).update(
-                            (s) => s.copyWith(
-                              fitnessTagKey: () => v ? 'high_protein' : null,
-                            ),
-                          );
-                    },
-                  ),
-                ),
+                ...[
+                  ('high_protein', 'High protein'),
+                  ('meal_prep', 'Meal prep'),
+                  ('post_antrenament', 'Post-antrenament'),
+                  ('bulk', 'Bulk'),
+                  ('cut', 'Cut'),
+                ].map((opt) {
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilterChip(
+                      label: Text(opt.$2),
+                      selected: filter.fitnessTagKey == opt.$1,
+                      onSelected: (v) {
+                        setState(() => _visibleCount = _pageSize);
+                        ref.read(recipeFilterProvider.notifier).update(
+                              (s) => s.copyWith(
+                                fitnessTagKey: () => v ? opt.$1 : null,
+                              ),
+                            );
+                      },
+                    ),
+                  );
+                }),
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: FilterChip(

@@ -6,10 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:masamea/core/constants/diets_and_allergens.dart';
+import 'package:masamea/core/constants/fitness_constants.dart';
 import 'package:masamea/core/database/app_database.dart';
 import 'package:masamea/core/database/database_provider.dart';
 import 'package:masamea/core/theme/app_theme.dart';
 import 'package:masamea/core/utils/string_utils.dart';
+import 'package:masamea/features/profile/domain/nutrition_calculator.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key, this.isEditing = false});
@@ -24,11 +26,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _pageController = PageController();
   final _excludeSearchCtrl = TextEditingController();
   final _budgetCtrl = TextEditingController();
+  final _ageCtrl = TextEditingController(text: '28');
+  final _heightCtrl = TextEditingController(text: '178');
+  final _weightCtrl = TextEditingController(text: '80');
 
   int _step = 0;
-  static const int _totalSteps = 7; // 0: Welcome + 6 pași de preferințe
+  static const int _totalSteps = 8; // 0: Welcome + 1: Profil corporal + 6 pași
   bool _loaded = false;
   bool _saving = false;
+
+  BiologicalSex _sex = BiologicalSex.male;
+  ActivityLevel _activityLevel = ActivityLevel.moderate;
+  int _gymWorkouts = 4;
+  FitnessGoal _fitnessGoal = FitnessGoal.maintain;
+  double _weeklyRateKg = 0.0;
+  EatingStyle _eatingStyle = EatingStyle.omnivorGym;
 
   int _householdSize = 2;
   final Set<String> _diets = {'omnivor'};
@@ -54,6 +66,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     if (!mounted) return;
     setState(() {
       _householdSize = prefs.householdSize;
+      _sex = BiologicalSex.fromKey(prefs.sex);
+      _ageCtrl.text = '${prefs.age}';
+      _heightCtrl.text = prefs.heightCm.round().toString();
+      _weightCtrl.text = prefs.weightKg.round().toString();
+      _activityLevel = ActivityLevel.fromKey(prefs.activityLevel);
+      _gymWorkouts = prefs.gymWorkoutsPerWeek;
+      _fitnessGoal = FitnessGoal.fromKey(prefs.fitnessGoal);
+      _weeklyRateKg = prefs.weeklyRateKg;
+      _eatingStyle = EatingStyle.fromKey(prefs.eatingStyle);
       _diets
         ..clear()
         ..addAll(prefs.diets.isEmpty ? ['omnivor'] : prefs.diets);
@@ -106,6 +127,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     _pageController.dispose();
     _excludeSearchCtrl.dispose();
     _budgetCtrl.dispose();
+    _ageCtrl.dispose();
+    _heightCtrl.dispose();
+    _weightCtrl.dispose();
     super.dispose();
   }
 
@@ -126,10 +150,43 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
     final parsedBudget =
         double.tryParse(_budgetCtrl.text.trim().replaceAll(',', '.'));
+    final age = (int.tryParse(_ageCtrl.text.trim()) ?? 28).clamp(14, 95);
+    final heightCm =
+        (double.tryParse(_heightCtrl.text.trim().replaceAll(',', '.')) ?? 178)
+            .clamp(120.0, 230.0);
+    final weightKg =
+        (double.tryParse(_weightCtrl.text.trim().replaceAll(',', '.')) ?? 80)
+            .clamp(35.0, 250.0);
+    final targets = NutritionCalculator.calculate(
+      BodyProfileInput(
+        sex: _sex,
+        age: age,
+        heightCm: heightCm,
+        weightKg: weightKg,
+        activityLevel: _activityLevel,
+        gymWorkoutsPerWeek: _gymWorkouts,
+        fitnessGoal: _fitnessGoal,
+        weeklyRateKg: _weeklyRateKg,
+      ),
+    );
     final db = ref.read(appDatabaseProvider);
     await db.savePreferences(
       UserPreferencesTableCompanion(
         householdSize: drift.Value(_householdSize),
+        sex: drift.Value(_sex.key),
+        age: drift.Value(age),
+        heightCm: drift.Value(heightCm),
+        weightKg: drift.Value(weightKg),
+        activityLevel: drift.Value(_activityLevel.key),
+        gymWorkoutsPerWeek: drift.Value(_gymWorkouts),
+        fitnessGoal: drift.Value(_fitnessGoal.key),
+        weeklyRateKg: drift.Value(_weeklyRateKg),
+        eatingStyle: drift.Value(_eatingStyle.key),
+        profileConfigured: const drift.Value(true),
+        targetDailyKcal: drift.Value(targets.targetKcal),
+        targetDailyProtein: drift.Value(targets.proteinGrams),
+        targetDailyCarbs: drift.Value(targets.carbsGrams),
+        targetDailyFat: drift.Value(targets.fatGrams),
         dietsJson: drift.Value(jsonEncode(_diets.toList())),
         excludedAllergensJson:
             drift.Value(jsonEncode(_excludedAllergens.toList())),
@@ -223,6 +280,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 physics: const NeverScrollableScrollPhysics(),
                 children: [
                   _buildWelcomeStep(),
+                  _buildBodyProfileStep(),
                   _buildHouseholdStep(),
                   _buildDietStep(),
                   _buildAllergensStep(),
@@ -353,6 +411,153 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildBodyProfileStep() {
+    final theme = Theme.of(context);
+    final age = int.tryParse(_ageCtrl.text.trim()) ?? 28;
+    final height =
+        double.tryParse(_heightCtrl.text.trim().replaceAll(',', '.')) ?? 178;
+    final weight =
+        double.tryParse(_weightCtrl.text.trim().replaceAll(',', '.')) ?? 80;
+    final preview = NutritionCalculator.calculate(
+      BodyProfileInput(
+        sex: _sex,
+        age: age,
+        heightCm: height,
+        weightKg: weight,
+        activityLevel: _activityLevel,
+        gymWorkoutsPerWeek: _gymWorkouts,
+        fitnessGoal: _fitnessGoal,
+        weeklyRateKg: _weeklyRateKg,
+      ),
+    );
+
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Text(
+          'Profilul tău & obiectivul la sală',
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Calculăm automat caloriile și proteinele zilnice ca planul să se potrivească obiectivului tău.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 14),
+        SegmentedButton<BiologicalSex>(
+          segments: BiologicalSex.values
+              .map(
+                (s) => ButtonSegment(
+                  value: s,
+                  label: Text(s.label),
+                  icon: Icon(s.icon),
+                ),
+              )
+              .toList(),
+          selected: {_sex},
+          onSelectionChanged: (sel) => setState(() => _sex = sel.first),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _ageCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Vârstă',
+                  suffixText: 'ani',
+                  isDense: true,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _heightCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Înălțime',
+                  suffixText: 'cm',
+                  isDense: true,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _weightCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Greutate',
+                  suffixText: 'kg',
+                  isDense: true,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<ActivityLevel>(
+          initialValue: _activityLevel,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Activitate',
+            isDense: true,
+          ),
+          items: ActivityLevel.values
+              .map(
+                (a) => DropdownMenuItem(
+                  value: a,
+                  child: Text('${a.label} (${a.subtitle})'),
+                ),
+              )
+              .toList(),
+          onChanged: (v) {
+            if (v != null) setState(() => _activityLevel = v);
+          },
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: FitnessGoal.values.map((g) {
+            return ChoiceChip(
+              label: Text(g.label),
+              selected: _fitnessGoal == g,
+              onSelected: (_) => setState(() {
+                _fitnessGoal = g;
+                _weeklyRateKg = g.defaultWeeklyRateKg;
+              }),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 14),
+        Card(
+          color: theme.colorScheme.primary.withValues(alpha: 0.09),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              'Țintă orientativă: ${preview.targetKcal} kcal/zi • P ${preview.proteinGrams}g • C ${preview.carbsGrams}g • G ${preview.fatGrams}g',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

@@ -5,12 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:masamea/core/constants/diets_and_allergens.dart';
+import 'package:masamea/core/constants/fitness_constants.dart';
 import 'package:masamea/core/database/app_database.dart';
 import 'package:masamea/core/database/database_provider.dart';
 import 'package:masamea/core/services/backup_service.dart';
 import 'package:masamea/core/services/notification_service.dart';
 import 'package:masamea/core/services/today_meal_widget_service.dart';
 import 'package:masamea/features/planner/domain/date_utils.dart';
+import 'package:masamea/features/profile/domain/nutrition_calculator.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -43,6 +45,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
             children: [
               const TodayMealsWidgetCard(),
+              const SizedBox(height: 20),
+              const _SectionTitle('Profil corporal & Obiective sală'),
+              Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.fitness_center_rounded),
+                      title: const Text('Profilul meu'),
+                      subtitle: Text(
+                        '${prefs.weightKg.round()} kg • ${prefs.heightCm.round()} cm • ${FitnessGoal.fromKey(prefs.fitnessGoal).label} • ${prefs.gymWorkoutsPerWeek} antr./săpt.',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.push('/profile'),
+                    ),
+                    const Divider(height: 1),
+                    Builder(
+                      builder: (_) {
+                        final eff =
+                            NutritionCalculator.resolveEffectiveTargets(prefs);
+                        return ListTile(
+                          leading: const Icon(Icons.calculate_outlined),
+                          title: const Text('Necesarul meu zilnic'),
+                          subtitle: Text(
+                            '${eff.targetKcal} kcal • P ${eff.proteinGrams}g • C ${eff.carbsGrams}g • G ${eff.fatGrams}g',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => context.push('/profile/needs'),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 20),
               const _SectionTitle('Preferințe alimentare'),
               Card(

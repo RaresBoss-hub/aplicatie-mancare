@@ -63,9 +63,18 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
       userPreferencesProvider
           .select((async) => async.asData?.value.weeklyBudgetRon),
     );
-    final hasWeekMeals = ref.watch(
-      weekPlannedMealsProvider
-          .select((async) => (async.asData?.value.isNotEmpty) ?? false),
+    final weekMeals =
+        ref.watch(weekPlannedMealsProvider).asData?.value ?? const [];
+    final hasWeekMeals = weekMeals.isNotEmpty;
+    final weekTotalProtein = weekMeals.fold<double>(
+      0,
+      (sum, m) =>
+          sum +
+          (m.recipe == null ? 0 : m.effectiveProtein * m.meal.servings),
+    );
+    final weekProteinPerPerson = weekMeals.fold<double>(
+      0,
+      (sum, m) => sum + m.effectiveProtein,
     );
 
     final days = daysOfWeek(weekStart);
@@ -306,6 +315,8 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                       checkedItems: checkedCount,
                       estimatedTotal: totalEst,
                       weeklyBudget: weeklyBudget,
+                      weekTotalProtein: weekTotalProtein,
+                      weekProteinPerPerson: weekProteinPerPerson,
                       onOpenLidlOffers: _openLidlOffers,
                     ),
                     Expanded(
@@ -585,6 +596,8 @@ class _ShoppingSummaryCard extends StatelessWidget {
     required this.checkedItems,
     required this.estimatedTotal,
     required this.weeklyBudget,
+    required this.weekTotalProtein,
+    required this.weekProteinPerPerson,
     required this.onOpenLidlOffers,
   });
 
@@ -592,6 +605,8 @@ class _ShoppingSummaryCard extends StatelessWidget {
   final int checkedItems;
   final double estimatedTotal;
   final double? weeklyBudget;
+  final double weekTotalProtein;
+  final double weekProteinPerPerson;
   final VoidCallback onOpenLidlOffers;
 
   @override
@@ -599,6 +614,9 @@ class _ShoppingSummaryCard extends StatelessWidget {
     final theme = Theme.of(context);
     final budgetRatio = (weeklyBudget != null && weeklyBudget! > 0)
         ? (estimatedTotal / weeklyBudget!)
+        : null;
+    final costPer100gProtein = (estimatedTotal > 0 && weekTotalProtein > 0)
+        ? (estimatedTotal / weekTotalProtein) * 100.0
         : null;
     Color budgetColor = AppColors.primary;
     if (budgetRatio != null) {
@@ -674,6 +692,56 @@ class _ShoppingSummaryCard extends StatelessWidget {
                     color: budgetColor,
                     backgroundColor: budgetColor.withValues(alpha: 0.16),
                   ),
+                ),
+              ],
+              if (weekProteinPerPerson > 0) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          'Proteine săpt.: ${weekProteinPerPerson.round()}g/pers. (total ${weekTotalProtein.round()}g)',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (costPer100gProtein != null)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppColors.secondary.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            'Cost / 100g proteine: ~${costPer100gProtein.toStringAsFixed(2)} lei',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.secondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ],

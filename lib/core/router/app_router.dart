@@ -10,6 +10,7 @@ import 'package:masamea/features/planner/presentation/nutrition_screen.dart';
 import 'package:masamea/features/planner/presentation/planner_screen.dart';
 import 'package:masamea/features/profile/presentation/body_profile_screen.dart';
 import 'package:masamea/features/profile/presentation/daily_needs_screen.dart';
+import 'package:masamea/features/profile/presentation/weight_journal_screen.dart';
 import 'package:masamea/features/recipes/data/recipe_repository.dart';
 import 'package:masamea/features/recipes/presentation/cook_mode_screen.dart';
 import 'package:masamea/features/recipes/presentation/recipe_detail_screen.dart';
@@ -78,6 +79,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/profile/needs',
         builder: (context, state) => const DailyNeedsScreen(),
+      ),
+      GoRoute(
+        path: '/profile/weight',
+        builder: (context, state) => const WeightJournalScreen(),
       ),
       GoRoute(
         path: '/planner/nutrition',

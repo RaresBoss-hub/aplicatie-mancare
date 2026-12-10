@@ -75,6 +75,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         );
                       },
                     ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.monitor_weight_outlined),
+                      title: const Text('Jurnal de greutate'),
+                      subtitle: const Text(
+                        'Grafic evoluție & recalculare ținte la variație > 2 kg',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.push('/profile/weight'),
+                    ),
                   ],
                 ),
               ),

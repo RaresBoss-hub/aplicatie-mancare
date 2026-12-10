@@ -338,6 +338,28 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                                   ),
                                 ],
                               ),
+                              Builder(
+                                builder: (_) {
+                                  final items = ingsAsync.asData?.value ?? const [];
+                                  final costPer100P = _estimateRecipeCostPer100gProtein(
+                                    recipe: recipe,
+                                    ingredients: items,
+                                  );
+                                  if (costPer100P == null) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 10),
+                                    child: Text(
+                                      'Cost estimat / 100g proteine (din prețurile tale): ~${costPer100P.toStringAsFixed(2)} lei • Densitate: ${recipe.proteinPer100Kcal.toStringAsFixed(1)}g P / 100 kcal',
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: AppColors.secondary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
                             ],
                           ),
                         ),
@@ -593,6 +615,38 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
         if (context.mounted) context.pop();
       }
     }
+  }
+
+  static double? _estimateRecipeCostPer100gProtein({
+    required Recipe recipe,
+    required List<RecipeIngredientWithDetails> ingredients,
+  }) {
+    if (recipe.proteinPerServing <= 0 || ingredients.isEmpty) return null;
+    var totalRecipeCost = 0.0;
+    var pricedCount = 0;
+    for (final item in ingredients) {
+      final ing = item.ingredient;
+      if (ing.estimatedPrice == null || ing.estimatedPrice! <= 0) continue;
+      pricedCount++;
+      if (ing.priceReferenceQty != null &&
+          ing.priceReferenceQty! > 0 &&
+          ing.priceReferenceUnit != null) {
+        final conv = UnitsCatalog.convert(
+          item.recipeIngredient.quantity,
+          item.recipeIngredient.unit,
+          ing.priceReferenceUnit!,
+        );
+        if (conv != null) {
+          totalRecipeCost += ing.estimatedPrice! * (conv / ing.priceReferenceQty!);
+          continue;
+        }
+      }
+      totalRecipeCost += ing.estimatedPrice!;
+    }
+    if (pricedCount == 0 || totalRecipeCost <= 0) return null;
+    final totalProtein = recipe.proteinPerServing *
+        (recipe.defaultServings > 0 ? recipe.defaultServings : 1);
+    return (totalRecipeCost / totalProtein) * 100.0;
   }
 
   static String _formatDuration(int seconds) {

@@ -1,5 +1,5 @@
 // Service Worker personalizat pentru MasaMea PWA (cache agresiv offline pe iPhone Safari)
-const CACHE_NAME = 'masamea-pwa-v2';
+const CACHE_NAME = 'masamea-pwa-v3';
 
 const CORE_ASSETS = [
   './',

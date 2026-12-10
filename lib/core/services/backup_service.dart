@@ -13,17 +13,19 @@ class BackupRestoreSummary {
     required this.recipesRestored,
     required this.plansRestored,
     required this.pantryRestored,
+    this.weightLogsRestored = 0,
   });
 
   final int recipesRestored;
   final int plansRestored;
   final int pantryRestored;
+  final int weightLogsRestored;
 }
 
 /// Export / import complet al datelor locale ca fișier JSON (fără cloud obligatoriu).
 /// Pe iOS, FilePicker & Share sheet suportă nativ salvarea și restaurarea din iCloud Drive / Fișiere.
 class BackupService {
-  static const int currentBackupVersion = 1;
+  static const int currentBackupVersion = 2;
 
   /// Exportă întreaga bază de date locală într-un string JSON formatat.
   static Future<String> exportToJsonString(AppDatabase db) async {
@@ -36,6 +38,7 @@ class BackupService {
     final allShopping = await db.select(db.shoppingItems).get();
     final allPantry = await db.select(db.pantryItems).get();
     final allHistory = await db.select(db.cookingHistoryEntries).get();
+    final allWeights = await db.select(db.weightLogs).get();
 
     final payload = {
       'app': 'MasaMea',
@@ -50,6 +53,7 @@ class BackupService {
       'shoppingItems': allShopping.map((s) => s.toJson()).toList(),
       'pantryItems': allPantry.map((p) => p.toJson()).toList(),
       'cookingHistory': allHistory.map((h) => h.toJson()).toList(),
+      'weightLogs': allWeights.map((w) => w.toJson()).toList(),
     };
 
     return const JsonEncoder.withIndent('  ').convert(payload);
@@ -95,8 +99,13 @@ class BackupService {
         (decoded['cookingHistory'] as List<dynamic>? ?? const [])
             .map((e) => CookingHistoryEntry.fromJson(e as Map<String, dynamic>))
             .toList();
+    final weightLogsList =
+        (decoded['weightLogs'] as List<dynamic>? ?? const [])
+            .map((e) => WeightLog.fromJson(e as Map<String, dynamic>))
+            .toList();
 
     await db.transaction(() async {
+      await db.delete(db.weightLogs).go();
       await db.delete(db.cookingHistoryEntries).go();
       await db.delete(db.shoppingItems).go();
       await db.delete(db.plannedMeals).go();
@@ -159,6 +168,19 @@ class BackupService {
             ),
           );
         }
+        if (weightLogsList.isNotEmpty) {
+          batch.insertAll(
+            db.weightLogs,
+            weightLogsList.map(
+              (w) => WeightLogsCompanion.insert(
+                date: w.date,
+                weightKg: w.weightKg,
+                bodyFatPercent: Value(w.bodyFatPercent),
+                notes: Value(w.notes),
+              ),
+            ),
+          );
+        }
       });
     });
 
@@ -166,6 +188,7 @@ class BackupService {
       recipesRestored: recipesList.length,
       plansRestored: plansList.length,
       pantryRestored: pantryList.length,
+      weightLogsRestored: weightLogsList.length,
     );
   }
 

@@ -22,101 +22,125 @@ Future<PlanGenerationOptions?> showGeneratePlanSheet(
 
   return showModalBottomSheet<PlanGenerationOptions>(
     context: context,
+    isScrollControlled: true,
     showDragHandle: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) {
         final theme = Theme.of(ctx);
+        final maxH = MediaQuery.sizeOf(ctx).height * 0.85;
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Generează planul săptămânii',
-                  style: theme.textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  lockedCount > 0
-                      ? 'Respectă dieta, alergenii și timpul tău, fără repetiții. Cele $lockedCount mese blocate vor rămâne neschimbate.'
-                      : 'Generează 7 zile fără repetiții, variază proteinele/bucătăriile și reutilizează ingrediente pentru a reduce risipa.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Card(
-                  child: SwitchListTile(
-                    secondary: const Icon(Icons.fitness_center_rounded),
-                    title: const Text(
-                      'Rețete dedicate de sală (ieftine & echilibrate)',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: const Text(
-                      'Selectează mese clasice de sală cu pui, curcan, ouă, ton, brânză de vaci, iaurt grecesc, orez, cartofi, paste și ovăz.',
-                    ),
-                    value: onlyGymRecipes,
-                    onChanged: (v) => setState(() => onlyGymRecipes = v),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Card(
-                  child: SwitchListTile(
-                    secondary: const Icon(Icons.kitchen_outlined),
-                    title: const Text(
-                      'Mod Meal Prep / Resturi',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: const Text(
-                      'Gătești porții duble luni și joi la prânz, iar a doua zi mănânci fără să gătești.',
-                    ),
-                    value: enableMealPrep,
-                    onChanged: (v) => setState(() => enableMealPrep = v),
-                  ),
-                ),
-                if (enableMealPrep) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      const Text('Zile de resturi per gătit luni:'),
-                      const SizedBox(width: 12),
-                      ChoiceChip(
-                        label: const Text('+1 zi'),
-                        selected: extraDays == 1,
-                        onSelected: (_) => setState(() => extraDays = 1),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxH),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Generează planul săptămânii',
+                            style: theme.textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            lockedCount > 0
+                                ? 'Respectă dieta, alergenii și timpul tău. Cele $lockedCount mese blocate vor rămâne neschimbate.'
+                                : 'Generează 7 zile echilibrate pe calorii, proteine (≤ +10%) și buget.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Card(
+                            child: SwitchListTile(
+                              dense: true,
+                              secondary:
+                                  const Icon(Icons.fitness_center_rounded),
+                              title: const Text(
+                                'Rețete dedicate de sală (ieftine)',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              subtitle: const Text(
+                                'Pui, curcan, ouă, ton, brânză de vaci, iaurt grecesc, orez, cartofi, paste și ovăz.',
+                              ),
+                              value: onlyGymRecipes,
+                              onChanged: (v) =>
+                                  setState(() => onlyGymRecipes = v),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Card(
+                            child: SwitchListTile(
+                              dense: true,
+                              secondary: const Icon(Icons.kitchen_outlined),
+                              title: const Text(
+                                'Mod Meal Prep / Resturi',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              subtitle: const Text(
+                                'Gătești porții duble luni și joi, iar zilele următoare reîncălzești fără să gătești.',
+                              ),
+                              value: enableMealPrep,
+                              onChanged: (v) =>
+                                  setState(() => enableMealPrep = v),
+                            ),
+                          ),
+                          if (enableMealPrep) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                const Text('Zile de resturi:'),
+                                ChoiceChip(
+                                  label: const Text('+1 zi'),
+                                  selected: extraDays == 1,
+                                  onSelected: (_) =>
+                                      setState(() => extraDays = 1),
+                                ),
+                                ChoiceChip(
+                                  label: const Text('+2 zile'),
+                                  selected: extraDays == 2,
+                                  onSelected: (_) =>
+                                      setState(() => extraDays = 2),
+                                ),
+                              ],
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      ChoiceChip(
-                        label: const Text('+2 zile'),
-                        selected: extraDays == 2,
-                        onSelected: (_) => setState(() => extraDays = 2),
-                      ),
-                    ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        HapticFeedback.mediumImpact();
+                        Navigator.pop(
+                          ctx,
+                          PlanGenerationOptions(
+                            enableMealPrep: enableMealPrep,
+                            mealPrepExtraDays: extraDays,
+                            onlyGymRecipes: onlyGymRecipes,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.auto_awesome_rounded),
+                      label: const Text('Generează planul'),
+                    ),
                   ),
                 ],
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      HapticFeedback.mediumImpact();
-                      Navigator.pop(
-                        ctx,
-                        PlanGenerationOptions(
-                          enableMealPrep: enableMealPrep,
-                          mealPrepExtraDays: extraDays,
-                          onlyGymRecipes: onlyGymRecipes,
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.auto_awesome_rounded),
-                    label: const Text('Generează planul'),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         );

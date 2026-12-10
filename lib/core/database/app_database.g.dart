@@ -1680,6 +1680,21 @@ class $IngredientsTable extends Ingredients
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _isUserPriceMeta = const VerificationMeta(
+    'isUserPrice',
+  );
+  @override
+  late final GeneratedColumn<bool> isUserPrice = GeneratedColumn<bool>(
+    'is_user_price',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_user_price" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -1703,6 +1718,7 @@ class $IngredientsTable extends Ingredients
     estimatedPrice,
     priceReferenceQty,
     priceReferenceUnit,
+    isUserPrice,
     updatedAt,
   ];
   @override
@@ -1798,6 +1814,15 @@ class $IngredientsTable extends Ingredients
         ),
       );
     }
+    if (data.containsKey('is_user_price')) {
+      context.handle(
+        _isUserPriceMeta,
+        isUserPrice.isAcceptableOrUnknown(
+          data['is_user_price']!,
+          _isUserPriceMeta,
+        ),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -1849,6 +1874,10 @@ class $IngredientsTable extends Ingredients
         DriftSqlType.string,
         data['${effectivePrefix}price_reference_unit'],
       ),
+      isUserPrice: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_user_price'],
+      )!,
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -1872,6 +1901,7 @@ class Ingredient extends DataClass implements Insertable<Ingredient> {
   final double? estimatedPrice;
   final double? priceReferenceQty;
   final String? priceReferenceUnit;
+  final bool isUserPrice;
   final DateTime updatedAt;
   const Ingredient({
     required this.id,
@@ -1883,6 +1913,7 @@ class Ingredient extends DataClass implements Insertable<Ingredient> {
     this.estimatedPrice,
     this.priceReferenceQty,
     this.priceReferenceUnit,
+    required this.isUserPrice,
     required this.updatedAt,
   });
   @override
@@ -1903,6 +1934,7 @@ class Ingredient extends DataClass implements Insertable<Ingredient> {
     if (!nullToAbsent || priceReferenceUnit != null) {
       map['price_reference_unit'] = Variable<String>(priceReferenceUnit);
     }
+    map['is_user_price'] = Variable<bool>(isUserPrice);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
@@ -1924,6 +1956,7 @@ class Ingredient extends DataClass implements Insertable<Ingredient> {
       priceReferenceUnit: priceReferenceUnit == null && nullToAbsent
           ? const Value.absent()
           : Value(priceReferenceUnit),
+      isUserPrice: Value(isUserPrice),
       updatedAt: Value(updatedAt),
     );
   }
@@ -1947,6 +1980,7 @@ class Ingredient extends DataClass implements Insertable<Ingredient> {
       priceReferenceUnit: serializer.fromJson<String?>(
         json['priceReferenceUnit'],
       ),
+      isUserPrice: serializer.fromJson<bool>(json['isUserPrice']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -1963,6 +1997,7 @@ class Ingredient extends DataClass implements Insertable<Ingredient> {
       'estimatedPrice': serializer.toJson<double?>(estimatedPrice),
       'priceReferenceQty': serializer.toJson<double?>(priceReferenceQty),
       'priceReferenceUnit': serializer.toJson<String?>(priceReferenceUnit),
+      'isUserPrice': serializer.toJson<bool>(isUserPrice),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -1977,6 +2012,7 @@ class Ingredient extends DataClass implements Insertable<Ingredient> {
     Value<double?> estimatedPrice = const Value.absent(),
     Value<double?> priceReferenceQty = const Value.absent(),
     Value<String?> priceReferenceUnit = const Value.absent(),
+    bool? isUserPrice,
     DateTime? updatedAt,
   }) => Ingredient(
     id: id ?? this.id,
@@ -1994,6 +2030,7 @@ class Ingredient extends DataClass implements Insertable<Ingredient> {
     priceReferenceUnit: priceReferenceUnit.present
         ? priceReferenceUnit.value
         : this.priceReferenceUnit,
+    isUserPrice: isUserPrice ?? this.isUserPrice,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   Ingredient copyWithCompanion(IngredientsCompanion data) {
@@ -2023,6 +2060,9 @@ class Ingredient extends DataClass implements Insertable<Ingredient> {
       priceReferenceUnit: data.priceReferenceUnit.present
           ? data.priceReferenceUnit.value
           : this.priceReferenceUnit,
+      isUserPrice: data.isUserPrice.present
+          ? data.isUserPrice.value
+          : this.isUserPrice,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -2039,6 +2079,7 @@ class Ingredient extends DataClass implements Insertable<Ingredient> {
           ..write('estimatedPrice: $estimatedPrice, ')
           ..write('priceReferenceQty: $priceReferenceQty, ')
           ..write('priceReferenceUnit: $priceReferenceUnit, ')
+          ..write('isUserPrice: $isUserPrice, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -2055,6 +2096,7 @@ class Ingredient extends DataClass implements Insertable<Ingredient> {
     estimatedPrice,
     priceReferenceQty,
     priceReferenceUnit,
+    isUserPrice,
     updatedAt,
   );
   @override
@@ -2070,6 +2112,7 @@ class Ingredient extends DataClass implements Insertable<Ingredient> {
           other.estimatedPrice == this.estimatedPrice &&
           other.priceReferenceQty == this.priceReferenceQty &&
           other.priceReferenceUnit == this.priceReferenceUnit &&
+          other.isUserPrice == this.isUserPrice &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -2083,6 +2126,7 @@ class IngredientsCompanion extends UpdateCompanion<Ingredient> {
   final Value<double?> estimatedPrice;
   final Value<double?> priceReferenceQty;
   final Value<String?> priceReferenceUnit;
+  final Value<bool> isUserPrice;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
   const IngredientsCompanion({
@@ -2095,6 +2139,7 @@ class IngredientsCompanion extends UpdateCompanion<Ingredient> {
     this.estimatedPrice = const Value.absent(),
     this.priceReferenceQty = const Value.absent(),
     this.priceReferenceUnit = const Value.absent(),
+    this.isUserPrice = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -2108,6 +2153,7 @@ class IngredientsCompanion extends UpdateCompanion<Ingredient> {
     this.estimatedPrice = const Value.absent(),
     this.priceReferenceQty = const Value.absent(),
     this.priceReferenceUnit = const Value.absent(),
+    this.isUserPrice = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -2123,6 +2169,7 @@ class IngredientsCompanion extends UpdateCompanion<Ingredient> {
     Expression<double>? estimatedPrice,
     Expression<double>? priceReferenceQty,
     Expression<String>? priceReferenceUnit,
+    Expression<bool>? isUserPrice,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
@@ -2137,6 +2184,7 @@ class IngredientsCompanion extends UpdateCompanion<Ingredient> {
       if (priceReferenceQty != null) 'price_reference_qty': priceReferenceQty,
       if (priceReferenceUnit != null)
         'price_reference_unit': priceReferenceUnit,
+      if (isUserPrice != null) 'is_user_price': isUserPrice,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -2152,6 +2200,7 @@ class IngredientsCompanion extends UpdateCompanion<Ingredient> {
     Value<double?>? estimatedPrice,
     Value<double?>? priceReferenceQty,
     Value<String?>? priceReferenceUnit,
+    Value<bool>? isUserPrice,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
   }) {
@@ -2165,6 +2214,7 @@ class IngredientsCompanion extends UpdateCompanion<Ingredient> {
       estimatedPrice: estimatedPrice ?? this.estimatedPrice,
       priceReferenceQty: priceReferenceQty ?? this.priceReferenceQty,
       priceReferenceUnit: priceReferenceUnit ?? this.priceReferenceUnit,
+      isUserPrice: isUserPrice ?? this.isUserPrice,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -2200,6 +2250,9 @@ class IngredientsCompanion extends UpdateCompanion<Ingredient> {
     if (priceReferenceUnit.present) {
       map['price_reference_unit'] = Variable<String>(priceReferenceUnit.value);
     }
+    if (isUserPrice.present) {
+      map['is_user_price'] = Variable<bool>(isUserPrice.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -2221,6 +2274,7 @@ class IngredientsCompanion extends UpdateCompanion<Ingredient> {
           ..write('estimatedPrice: $estimatedPrice, ')
           ..write('priceReferenceQty: $priceReferenceQty, ')
           ..write('priceReferenceUnit: $priceReferenceUnit, ')
+          ..write('isUserPrice: $isUserPrice, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -3997,6 +4051,84 @@ class $ShoppingItemsTable extends ShoppingItems
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _neededQuantityMeta = const VerificationMeta(
+    'neededQuantity',
+  );
+  @override
+  late final GeneratedColumn<double> neededQuantity = GeneratedColumn<double>(
+    'needed_quantity',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _neededUnitMeta = const VerificationMeta(
+    'neededUnit',
+  );
+  @override
+  late final GeneratedColumn<String> neededUnit = GeneratedColumn<String>(
+    'needed_unit',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _packDescriptionMeta = const VerificationMeta(
+    'packDescription',
+  );
+  @override
+  late final GeneratedColumn<String> packDescription = GeneratedColumn<String>(
+    'pack_description',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _isPantryStapleMeta = const VerificationMeta(
+    'isPantryStaple',
+  );
+  @override
+  late final GeneratedColumn<bool> isPantryStaple = GeneratedColumn<bool>(
+    'is_pantry_staple',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_pantry_staple" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _haveAtHomeMeta = const VerificationMeta(
+    'haveAtHome',
+  );
+  @override
+  late final GeneratedColumn<bool> haveAtHome = GeneratedColumn<bool>(
+    'have_at_home',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("have_at_home" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _isPriceConfirmedMeta = const VerificationMeta(
+    'isPriceConfirmed',
+  );
+  @override
+  late final GeneratedColumn<bool> isPriceConfirmed = GeneratedColumn<bool>(
+    'is_price_confirmed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_price_confirmed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4011,6 +4143,12 @@ class $ShoppingItemsTable extends ShoppingItems
     isManual,
     forDate,
     addedToPantry,
+    neededQuantity,
+    neededUnit,
+    packDescription,
+    isPantryStaple,
+    haveAtHome,
+    isPriceConfirmed,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4113,6 +4251,57 @@ class $ShoppingItemsTable extends ShoppingItems
         ),
       );
     }
+    if (data.containsKey('needed_quantity')) {
+      context.handle(
+        _neededQuantityMeta,
+        neededQuantity.isAcceptableOrUnknown(
+          data['needed_quantity']!,
+          _neededQuantityMeta,
+        ),
+      );
+    }
+    if (data.containsKey('needed_unit')) {
+      context.handle(
+        _neededUnitMeta,
+        neededUnit.isAcceptableOrUnknown(data['needed_unit']!, _neededUnitMeta),
+      );
+    }
+    if (data.containsKey('pack_description')) {
+      context.handle(
+        _packDescriptionMeta,
+        packDescription.isAcceptableOrUnknown(
+          data['pack_description']!,
+          _packDescriptionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_pantry_staple')) {
+      context.handle(
+        _isPantryStapleMeta,
+        isPantryStaple.isAcceptableOrUnknown(
+          data['is_pantry_staple']!,
+          _isPantryStapleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('have_at_home')) {
+      context.handle(
+        _haveAtHomeMeta,
+        haveAtHome.isAcceptableOrUnknown(
+          data['have_at_home']!,
+          _haveAtHomeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_price_confirmed')) {
+      context.handle(
+        _isPriceConfirmedMeta,
+        isPriceConfirmed.isAcceptableOrUnknown(
+          data['is_price_confirmed']!,
+          _isPriceConfirmedMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -4170,6 +4359,30 @@ class $ShoppingItemsTable extends ShoppingItems
         DriftSqlType.bool,
         data['${effectivePrefix}added_to_pantry'],
       )!,
+      neededQuantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}needed_quantity'],
+      ),
+      neededUnit: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}needed_unit'],
+      ),
+      packDescription: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}pack_description'],
+      ),
+      isPantryStaple: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_pantry_staple'],
+      )!,
+      haveAtHome: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}have_at_home'],
+      )!,
+      isPriceConfirmed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_price_confirmed'],
+      )!,
     );
   }
 
@@ -4192,6 +4405,12 @@ class ShoppingItem extends DataClass implements Insertable<ShoppingItem> {
   final bool isManual;
   final DateTime? forDate;
   final bool addedToPantry;
+  final double? neededQuantity;
+  final String? neededUnit;
+  final String? packDescription;
+  final bool isPantryStaple;
+  final bool haveAtHome;
+  final bool isPriceConfirmed;
   const ShoppingItem({
     required this.id,
     this.mealPlanId,
@@ -4205,6 +4424,12 @@ class ShoppingItem extends DataClass implements Insertable<ShoppingItem> {
     required this.isManual,
     this.forDate,
     required this.addedToPantry,
+    this.neededQuantity,
+    this.neededUnit,
+    this.packDescription,
+    required this.isPantryStaple,
+    required this.haveAtHome,
+    required this.isPriceConfirmed,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4229,6 +4454,18 @@ class ShoppingItem extends DataClass implements Insertable<ShoppingItem> {
       map['for_date'] = Variable<DateTime>(forDate);
     }
     map['added_to_pantry'] = Variable<bool>(addedToPantry);
+    if (!nullToAbsent || neededQuantity != null) {
+      map['needed_quantity'] = Variable<double>(neededQuantity);
+    }
+    if (!nullToAbsent || neededUnit != null) {
+      map['needed_unit'] = Variable<String>(neededUnit);
+    }
+    if (!nullToAbsent || packDescription != null) {
+      map['pack_description'] = Variable<String>(packDescription);
+    }
+    map['is_pantry_staple'] = Variable<bool>(isPantryStaple);
+    map['have_at_home'] = Variable<bool>(haveAtHome);
+    map['is_price_confirmed'] = Variable<bool>(isPriceConfirmed);
     return map;
   }
 
@@ -4254,6 +4491,18 @@ class ShoppingItem extends DataClass implements Insertable<ShoppingItem> {
           ? const Value.absent()
           : Value(forDate),
       addedToPantry: Value(addedToPantry),
+      neededQuantity: neededQuantity == null && nullToAbsent
+          ? const Value.absent()
+          : Value(neededQuantity),
+      neededUnit: neededUnit == null && nullToAbsent
+          ? const Value.absent()
+          : Value(neededUnit),
+      packDescription: packDescription == null && nullToAbsent
+          ? const Value.absent()
+          : Value(packDescription),
+      isPantryStaple: Value(isPantryStaple),
+      haveAtHome: Value(haveAtHome),
+      isPriceConfirmed: Value(isPriceConfirmed),
     );
   }
 
@@ -4275,6 +4524,12 @@ class ShoppingItem extends DataClass implements Insertable<ShoppingItem> {
       isManual: serializer.fromJson<bool>(json['isManual']),
       forDate: serializer.fromJson<DateTime?>(json['forDate']),
       addedToPantry: serializer.fromJson<bool>(json['addedToPantry']),
+      neededQuantity: serializer.fromJson<double?>(json['neededQuantity']),
+      neededUnit: serializer.fromJson<String?>(json['neededUnit']),
+      packDescription: serializer.fromJson<String?>(json['packDescription']),
+      isPantryStaple: serializer.fromJson<bool>(json['isPantryStaple']),
+      haveAtHome: serializer.fromJson<bool>(json['haveAtHome']),
+      isPriceConfirmed: serializer.fromJson<bool>(json['isPriceConfirmed']),
     );
   }
   @override
@@ -4293,6 +4548,12 @@ class ShoppingItem extends DataClass implements Insertable<ShoppingItem> {
       'isManual': serializer.toJson<bool>(isManual),
       'forDate': serializer.toJson<DateTime?>(forDate),
       'addedToPantry': serializer.toJson<bool>(addedToPantry),
+      'neededQuantity': serializer.toJson<double?>(neededQuantity),
+      'neededUnit': serializer.toJson<String?>(neededUnit),
+      'packDescription': serializer.toJson<String?>(packDescription),
+      'isPantryStaple': serializer.toJson<bool>(isPantryStaple),
+      'haveAtHome': serializer.toJson<bool>(haveAtHome),
+      'isPriceConfirmed': serializer.toJson<bool>(isPriceConfirmed),
     };
   }
 
@@ -4309,6 +4570,12 @@ class ShoppingItem extends DataClass implements Insertable<ShoppingItem> {
     bool? isManual,
     Value<DateTime?> forDate = const Value.absent(),
     bool? addedToPantry,
+    Value<double?> neededQuantity = const Value.absent(),
+    Value<String?> neededUnit = const Value.absent(),
+    Value<String?> packDescription = const Value.absent(),
+    bool? isPantryStaple,
+    bool? haveAtHome,
+    bool? isPriceConfirmed,
   }) => ShoppingItem(
     id: id ?? this.id,
     mealPlanId: mealPlanId.present ? mealPlanId.value : this.mealPlanId,
@@ -4324,6 +4591,16 @@ class ShoppingItem extends DataClass implements Insertable<ShoppingItem> {
     isManual: isManual ?? this.isManual,
     forDate: forDate.present ? forDate.value : this.forDate,
     addedToPantry: addedToPantry ?? this.addedToPantry,
+    neededQuantity: neededQuantity.present
+        ? neededQuantity.value
+        : this.neededQuantity,
+    neededUnit: neededUnit.present ? neededUnit.value : this.neededUnit,
+    packDescription: packDescription.present
+        ? packDescription.value
+        : this.packDescription,
+    isPantryStaple: isPantryStaple ?? this.isPantryStaple,
+    haveAtHome: haveAtHome ?? this.haveAtHome,
+    isPriceConfirmed: isPriceConfirmed ?? this.isPriceConfirmed,
   );
   ShoppingItem copyWithCompanion(ShoppingItemsCompanion data) {
     return ShoppingItem(
@@ -4347,6 +4624,24 @@ class ShoppingItem extends DataClass implements Insertable<ShoppingItem> {
       addedToPantry: data.addedToPantry.present
           ? data.addedToPantry.value
           : this.addedToPantry,
+      neededQuantity: data.neededQuantity.present
+          ? data.neededQuantity.value
+          : this.neededQuantity,
+      neededUnit: data.neededUnit.present
+          ? data.neededUnit.value
+          : this.neededUnit,
+      packDescription: data.packDescription.present
+          ? data.packDescription.value
+          : this.packDescription,
+      isPantryStaple: data.isPantryStaple.present
+          ? data.isPantryStaple.value
+          : this.isPantryStaple,
+      haveAtHome: data.haveAtHome.present
+          ? data.haveAtHome.value
+          : this.haveAtHome,
+      isPriceConfirmed: data.isPriceConfirmed.present
+          ? data.isPriceConfirmed.value
+          : this.isPriceConfirmed,
     );
   }
 
@@ -4364,7 +4659,13 @@ class ShoppingItem extends DataClass implements Insertable<ShoppingItem> {
           ..write('estimatedPrice: $estimatedPrice, ')
           ..write('isManual: $isManual, ')
           ..write('forDate: $forDate, ')
-          ..write('addedToPantry: $addedToPantry')
+          ..write('addedToPantry: $addedToPantry, ')
+          ..write('neededQuantity: $neededQuantity, ')
+          ..write('neededUnit: $neededUnit, ')
+          ..write('packDescription: $packDescription, ')
+          ..write('isPantryStaple: $isPantryStaple, ')
+          ..write('haveAtHome: $haveAtHome, ')
+          ..write('isPriceConfirmed: $isPriceConfirmed')
           ..write(')'))
         .toString();
   }
@@ -4383,6 +4684,12 @@ class ShoppingItem extends DataClass implements Insertable<ShoppingItem> {
     isManual,
     forDate,
     addedToPantry,
+    neededQuantity,
+    neededUnit,
+    packDescription,
+    isPantryStaple,
+    haveAtHome,
+    isPriceConfirmed,
   );
   @override
   bool operator ==(Object other) =>
@@ -4399,7 +4706,13 @@ class ShoppingItem extends DataClass implements Insertable<ShoppingItem> {
           other.estimatedPrice == this.estimatedPrice &&
           other.isManual == this.isManual &&
           other.forDate == this.forDate &&
-          other.addedToPantry == this.addedToPantry);
+          other.addedToPantry == this.addedToPantry &&
+          other.neededQuantity == this.neededQuantity &&
+          other.neededUnit == this.neededUnit &&
+          other.packDescription == this.packDescription &&
+          other.isPantryStaple == this.isPantryStaple &&
+          other.haveAtHome == this.haveAtHome &&
+          other.isPriceConfirmed == this.isPriceConfirmed);
 }
 
 class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItem> {
@@ -4415,6 +4728,12 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItem> {
   final Value<bool> isManual;
   final Value<DateTime?> forDate;
   final Value<bool> addedToPantry;
+  final Value<double?> neededQuantity;
+  final Value<String?> neededUnit;
+  final Value<String?> packDescription;
+  final Value<bool> isPantryStaple;
+  final Value<bool> haveAtHome;
+  final Value<bool> isPriceConfirmed;
   final Value<int> rowid;
   const ShoppingItemsCompanion({
     this.id = const Value.absent(),
@@ -4429,6 +4748,12 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItem> {
     this.isManual = const Value.absent(),
     this.forDate = const Value.absent(),
     this.addedToPantry = const Value.absent(),
+    this.neededQuantity = const Value.absent(),
+    this.neededUnit = const Value.absent(),
+    this.packDescription = const Value.absent(),
+    this.isPantryStaple = const Value.absent(),
+    this.haveAtHome = const Value.absent(),
+    this.isPriceConfirmed = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ShoppingItemsCompanion.insert({
@@ -4444,6 +4769,12 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItem> {
     this.isManual = const Value.absent(),
     this.forDate = const Value.absent(),
     this.addedToPantry = const Value.absent(),
+    this.neededQuantity = const Value.absent(),
+    this.neededUnit = const Value.absent(),
+    this.packDescription = const Value.absent(),
+    this.isPantryStaple = const Value.absent(),
+    this.haveAtHome = const Value.absent(),
+    this.isPriceConfirmed = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -4462,6 +4793,12 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItem> {
     Expression<bool>? isManual,
     Expression<DateTime>? forDate,
     Expression<bool>? addedToPantry,
+    Expression<double>? neededQuantity,
+    Expression<String>? neededUnit,
+    Expression<String>? packDescription,
+    Expression<bool>? isPantryStaple,
+    Expression<bool>? haveAtHome,
+    Expression<bool>? isPriceConfirmed,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4477,6 +4814,12 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItem> {
       if (isManual != null) 'is_manual': isManual,
       if (forDate != null) 'for_date': forDate,
       if (addedToPantry != null) 'added_to_pantry': addedToPantry,
+      if (neededQuantity != null) 'needed_quantity': neededQuantity,
+      if (neededUnit != null) 'needed_unit': neededUnit,
+      if (packDescription != null) 'pack_description': packDescription,
+      if (isPantryStaple != null) 'is_pantry_staple': isPantryStaple,
+      if (haveAtHome != null) 'have_at_home': haveAtHome,
+      if (isPriceConfirmed != null) 'is_price_confirmed': isPriceConfirmed,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4494,6 +4837,12 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItem> {
     Value<bool>? isManual,
     Value<DateTime?>? forDate,
     Value<bool>? addedToPantry,
+    Value<double?>? neededQuantity,
+    Value<String?>? neededUnit,
+    Value<String?>? packDescription,
+    Value<bool>? isPantryStaple,
+    Value<bool>? haveAtHome,
+    Value<bool>? isPriceConfirmed,
     Value<int>? rowid,
   }) {
     return ShoppingItemsCompanion(
@@ -4509,6 +4858,12 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItem> {
       isManual: isManual ?? this.isManual,
       forDate: forDate ?? this.forDate,
       addedToPantry: addedToPantry ?? this.addedToPantry,
+      neededQuantity: neededQuantity ?? this.neededQuantity,
+      neededUnit: neededUnit ?? this.neededUnit,
+      packDescription: packDescription ?? this.packDescription,
+      isPantryStaple: isPantryStaple ?? this.isPantryStaple,
+      haveAtHome: haveAtHome ?? this.haveAtHome,
+      isPriceConfirmed: isPriceConfirmed ?? this.isPriceConfirmed,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4552,6 +4907,24 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItem> {
     if (addedToPantry.present) {
       map['added_to_pantry'] = Variable<bool>(addedToPantry.value);
     }
+    if (neededQuantity.present) {
+      map['needed_quantity'] = Variable<double>(neededQuantity.value);
+    }
+    if (neededUnit.present) {
+      map['needed_unit'] = Variable<String>(neededUnit.value);
+    }
+    if (packDescription.present) {
+      map['pack_description'] = Variable<String>(packDescription.value);
+    }
+    if (isPantryStaple.present) {
+      map['is_pantry_staple'] = Variable<bool>(isPantryStaple.value);
+    }
+    if (haveAtHome.present) {
+      map['have_at_home'] = Variable<bool>(haveAtHome.value);
+    }
+    if (isPriceConfirmed.present) {
+      map['is_price_confirmed'] = Variable<bool>(isPriceConfirmed.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4573,6 +4946,12 @@ class ShoppingItemsCompanion extends UpdateCompanion<ShoppingItem> {
           ..write('isManual: $isManual, ')
           ..write('forDate: $forDate, ')
           ..write('addedToPantry: $addedToPantry, ')
+          ..write('neededQuantity: $neededQuantity, ')
+          ..write('neededUnit: $neededUnit, ')
+          ..write('packDescription: $packDescription, ')
+          ..write('isPantryStaple: $isPantryStaple, ')
+          ..write('haveAtHome: $haveAtHome, ')
+          ..write('isPriceConfirmed: $isPriceConfirmed, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -9506,6 +9885,7 @@ typedef $$IngredientsTableCreateCompanionBuilder =
       Value<double?> estimatedPrice,
       Value<double?> priceReferenceQty,
       Value<String?> priceReferenceUnit,
+      Value<bool> isUserPrice,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -9520,6 +9900,7 @@ typedef $$IngredientsTableUpdateCompanionBuilder =
       Value<double?> estimatedPrice,
       Value<double?> priceReferenceQty,
       Value<String?> priceReferenceUnit,
+      Value<bool> isUserPrice,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -9637,6 +10018,11 @@ class $$IngredientsTableFilterComposer
 
   ColumnFilters<String> get priceReferenceUnit => $composableBuilder(
     column: $table.priceReferenceUnit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isUserPrice => $composableBuilder(
+    column: $table.isUserPrice,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9775,6 +10161,11 @@ class $$IngredientsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isUserPrice => $composableBuilder(
+    column: $table.isUserPrice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -9830,6 +10221,11 @@ class $$IngredientsTableAnnotationComposer
 
   GeneratedColumn<String> get priceReferenceUnit => $composableBuilder(
     column: $table.priceReferenceUnit,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isUserPrice => $composableBuilder(
+    column: $table.isUserPrice,
     builder: (column) => column,
   );
 
@@ -9954,6 +10350,7 @@ class $$IngredientsTableTableManager
                 Value<double?> estimatedPrice = const Value.absent(),
                 Value<double?> priceReferenceQty = const Value.absent(),
                 Value<String?> priceReferenceUnit = const Value.absent(),
+                Value<bool> isUserPrice = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => IngredientsCompanion(
@@ -9966,6 +10363,7 @@ class $$IngredientsTableTableManager
                 estimatedPrice: estimatedPrice,
                 priceReferenceQty: priceReferenceQty,
                 priceReferenceUnit: priceReferenceUnit,
+                isUserPrice: isUserPrice,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -9980,6 +10378,7 @@ class $$IngredientsTableTableManager
                 Value<double?> estimatedPrice = const Value.absent(),
                 Value<double?> priceReferenceQty = const Value.absent(),
                 Value<String?> priceReferenceUnit = const Value.absent(),
+                Value<bool> isUserPrice = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => IngredientsCompanion.insert(
@@ -9992,6 +10391,7 @@ class $$IngredientsTableTableManager
                 estimatedPrice: estimatedPrice,
                 priceReferenceQty: priceReferenceQty,
                 priceReferenceUnit: priceReferenceUnit,
+                isUserPrice: isUserPrice,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -11525,6 +11925,12 @@ typedef $$ShoppingItemsTableCreateCompanionBuilder =
       Value<bool> isManual,
       Value<DateTime?> forDate,
       Value<bool> addedToPantry,
+      Value<double?> neededQuantity,
+      Value<String?> neededUnit,
+      Value<String?> packDescription,
+      Value<bool> isPantryStaple,
+      Value<bool> haveAtHome,
+      Value<bool> isPriceConfirmed,
       Value<int> rowid,
     });
 typedef $$ShoppingItemsTableUpdateCompanionBuilder =
@@ -11541,6 +11947,12 @@ typedef $$ShoppingItemsTableUpdateCompanionBuilder =
       Value<bool> isManual,
       Value<DateTime?> forDate,
       Value<bool> addedToPantry,
+      Value<double?> neededQuantity,
+      Value<String?> neededUnit,
+      Value<String?> packDescription,
+      Value<bool> isPantryStaple,
+      Value<bool> haveAtHome,
+      Value<bool> isPriceConfirmed,
       Value<int> rowid,
     });
 
@@ -11644,6 +12056,36 @@ class $$ShoppingItemsTableFilterComposer
 
   ColumnFilters<bool> get addedToPantry => $composableBuilder(
     column: $table.addedToPantry,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get neededQuantity => $composableBuilder(
+    column: $table.neededQuantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get neededUnit => $composableBuilder(
+    column: $table.neededUnit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get packDescription => $composableBuilder(
+    column: $table.packDescription,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isPantryStaple => $composableBuilder(
+    column: $table.isPantryStaple,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get haveAtHome => $composableBuilder(
+    column: $table.haveAtHome,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isPriceConfirmed => $composableBuilder(
+    column: $table.isPriceConfirmed,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -11753,6 +12195,36 @@ class $$ShoppingItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get neededQuantity => $composableBuilder(
+    column: $table.neededQuantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get neededUnit => $composableBuilder(
+    column: $table.neededUnit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get packDescription => $composableBuilder(
+    column: $table.packDescription,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isPantryStaple => $composableBuilder(
+    column: $table.isPantryStaple,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get haveAtHome => $composableBuilder(
+    column: $table.haveAtHome,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isPriceConfirmed => $composableBuilder(
+    column: $table.isPriceConfirmed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$MealPlansTableOrderingComposer get mealPlanId {
     final $$MealPlansTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -11843,6 +12315,36 @@ class $$ShoppingItemsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<double> get neededQuantity => $composableBuilder(
+    column: $table.neededQuantity,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get neededUnit => $composableBuilder(
+    column: $table.neededUnit,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get packDescription => $composableBuilder(
+    column: $table.packDescription,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isPantryStaple => $composableBuilder(
+    column: $table.isPantryStaple,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get haveAtHome => $composableBuilder(
+    column: $table.haveAtHome,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isPriceConfirmed => $composableBuilder(
+    column: $table.isPriceConfirmed,
+    builder: (column) => column,
+  );
+
   $$MealPlansTableAnnotationComposer get mealPlanId {
     final $$MealPlansTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -11930,6 +12432,12 @@ class $$ShoppingItemsTableTableManager
                 Value<bool> isManual = const Value.absent(),
                 Value<DateTime?> forDate = const Value.absent(),
                 Value<bool> addedToPantry = const Value.absent(),
+                Value<double?> neededQuantity = const Value.absent(),
+                Value<String?> neededUnit = const Value.absent(),
+                Value<String?> packDescription = const Value.absent(),
+                Value<bool> isPantryStaple = const Value.absent(),
+                Value<bool> haveAtHome = const Value.absent(),
+                Value<bool> isPriceConfirmed = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ShoppingItemsCompanion(
                 id: id,
@@ -11944,6 +12452,12 @@ class $$ShoppingItemsTableTableManager
                 isManual: isManual,
                 forDate: forDate,
                 addedToPantry: addedToPantry,
+                neededQuantity: neededQuantity,
+                neededUnit: neededUnit,
+                packDescription: packDescription,
+                isPantryStaple: isPantryStaple,
+                haveAtHome: haveAtHome,
+                isPriceConfirmed: isPriceConfirmed,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -11960,6 +12474,12 @@ class $$ShoppingItemsTableTableManager
                 Value<bool> isManual = const Value.absent(),
                 Value<DateTime?> forDate = const Value.absent(),
                 Value<bool> addedToPantry = const Value.absent(),
+                Value<double?> neededQuantity = const Value.absent(),
+                Value<String?> neededUnit = const Value.absent(),
+                Value<String?> packDescription = const Value.absent(),
+                Value<bool> isPantryStaple = const Value.absent(),
+                Value<bool> haveAtHome = const Value.absent(),
+                Value<bool> isPriceConfirmed = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ShoppingItemsCompanion.insert(
                 id: id,
@@ -11974,6 +12494,12 @@ class $$ShoppingItemsTableTableManager
                 isManual: isManual,
                 forDate: forDate,
                 addedToPantry: addedToPantry,
+                neededQuantity: neededQuantity,
+                neededUnit: neededUnit,
+                packDescription: packDescription,
+                isPantryStaple: isPantryStaple,
+                haveAtHome: haveAtHome,
+                isPriceConfirmed: isPriceConfirmed,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

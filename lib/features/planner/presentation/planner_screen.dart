@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' as drift;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +14,8 @@ import 'package:masamea/features/planner/domain/meal_plan_generator.dart';
 import 'package:masamea/features/planner/presentation/planner_sheets.dart';
 import 'package:masamea/features/planner/providers/planner_providers.dart';
 import 'package:masamea/features/profile/domain/nutrition_calculator.dart';
+import 'package:masamea/features/recipes/providers/recipes_providers.dart';
+import 'package:masamea/features/shopping/domain/cost_calculator.dart';
 import 'package:masamea/features/shopping/providers/shopping_providers.dart';
 
 class PlannerScreen extends ConsumerStatefulWidget {
@@ -101,6 +104,22 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
                     item;
               }
               final lockedCount = meals.where((m) => m.meal.isLocked).length;
+              final shoppingItems =
+                  ref.watch(currentWeekShoppingItemsProvider).asData?.value ??
+                      const <ShoppingItem>[];
+              final recipeCosts =
+                  ref.watch(recipeCostsMapProvider).asData?.value ??
+                      const <String, RecipeCostBreakdown>{};
+
+              final activeShopItems = shoppingItems
+                  .where((i) => !(i.isPantryStaple && i.haveAtHome))
+                  .toList();
+              final weeklyPackageCost = activeShopItems.fold<double>(
+                0,
+                (sum, i) => sum + (i.estimatedPrice ?? 0),
+              );
+              final unconfirmedShopCount =
+                  activeShopItems.where((i) => !i.isPriceConfirmed).length;
 
               return Column(
                 children: [
@@ -120,15 +139,31 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
                     onGenerate: () =>
                         _triggerGenerate(weekStart, lockedCount: lockedCount),
                   ),
-                  if (meals.isNotEmpty)
-                    _WeekQuickStatsStrip(meals: meals, targets: targets),
+                  _WeekQuickStatsStrip(
+                    prefs: prefs,
+                    meals: meals,
+                    targets: targets,
+                    weeklyPackageCost: weeklyPackageCost,
+                    unconfirmedPricesCount: unconfirmedShopCount,
+                    optimizing: _generating,
+                    onOptimizeCost: meals.isEmpty || _generating
+                        ? null
+                        : () => _optimizeCost(weekStart, prefs: prefs),
+                    onFixHousehold: () async {
+                      await ref.read(appDatabaseProvider).savePreferences(
+                            const UserPreferencesTableCompanion(
+                              householdSize: drift.Value(1),
+                            ),
+                          );
+                    },
+                  ),
                   Expanded(
                     child: meals.isEmpty
                         ? EmptyStateView(
                             icon: Icons.calendar_month_rounded,
                             title: 'Niciun plan pentru această săptămână',
                             subtitle:
-                                'Ținta activă: ${targets.targetKcal} kcal • ${targets.proteinGrams}g proteine/zi. Apasă „Generează planul” pentru un meniu de 7 zile calibrat pe obiectivele tale.',
+                                'Ținta activă (${prefs.householdSize} pers.): ${targets.targetKcal} kcal • ${targets.proteinGrams}g proteine/zi. Apasă „Generează planul” pentru un meniu de 7 zile calibrat pe obiectivele și bugetul tău.',
                             actionLabel: 'Generează planul',
                             onAction: () => _triggerGenerate(
                               weekStart,
@@ -142,6 +177,8 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
                                 enabledMeals: enabledMeals,
                                 mealLookup: mealLookup,
                                 targets: targets,
+                                recipeCosts: recipeCosts,
+                                householdSize: prefs.householdSize,
                               )
                             : _DailyPlannerView(
                                 weekStart: weekStart,
@@ -150,6 +187,8 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
                                 enabledMeals: enabledMeals,
                                 mealLookup: mealLookup,
                                 targets: targets,
+                                recipeCosts: recipeCosts,
+                                householdSize: prefs.householdSize,
                                 onSelectDay: (d) => ref
                                     .read(selectedDayProvider.notifier)
                                     .setDay(d),
@@ -173,30 +212,150 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
       lockedCount: lockedCount,
     );
     if (opts == null || !mounted) return;
+    await _runGeneration(weekStart, options: opts);
+  }
 
+  Future<void> _optimizeCost(
+    DateTime weekStart, {
+    required UserPreferencesTableData prefs,
+  }) async {
+    await _runGeneration(
+      weekStart,
+      options: const PlanGenerationOptions(
+        enableMealPrep: true,
+        mealPrepExtraDays: 2,
+        optimizeForBudget: true,
+      ),
+    );
+  }
+
+  Future<void> _runGeneration(
+    DateTime weekStart, {
+    required PlanGenerationOptions options,
+  }) async {
     setState(() => _generating = true);
     await Future<void>.delayed(Duration.zero);
     try {
-      final count = await ref
+      final report = await ref
           .read(plannerRepositoryProvider)
-          .generateAndSaveWeek(weekStart: weekStart, options: opts);
+          .generateAndSaveWeekWithReport(weekStart: weekStart, options: options);
+      final count = report.slots.length;
       if (count > 0) {
         await ref
             .read(shoppingRepositoryProvider)
             .regenerateFromPlan(weekStart: weekStart);
       }
       if (!mounted) return;
+
+      if (count == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Nu am găsit suficiente rețete pentru filtrele tale actuale. Verifică preferințele din Profil.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      if (report.budgetExceeded && report.minimumEstimatedCost != null) {
+        await _showBudgetExceededDialog(
+          weekStart: weekStart,
+          minCost: report.minimumEstimatedCost!,
+          budget: report.budgetRon ?? 0,
+        );
+        return;
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            count > 0
-                ? 'Plan generat ($count mese) și calibrat pe caloriile și proteinele tale!'
-                : 'Nu am găsit suficiente rețete pentru filtrele tale actuale. Verifică preferințele din Profil.',
+            'Plan generat ($count mese) • ~${report.estimatedListCost.toStringAsFixed(0)} lei/săpt. (${report.dailyEstimatedCost.toStringAsFixed(1)} lei/zi) • ${report.uniqueNonStapleIngredients} ingrediente!',
           ),
         ),
       );
     } finally {
       if (mounted) setState(() => _generating = false);
+    }
+  }
+
+  Future<void> _showBudgetExceededDialog({
+    required DateTime weekStart,
+    required double minCost,
+    required double budget,
+  }) async {
+    final prefs = await ref.read(appDatabaseProvider).getPreferences();
+    if (!mounted) return;
+    final suggestedBudget = ((minCost / 10).ceil() * 10).toDouble();
+    final lowerProtein = (prefs.weightKg * 1.6).round().clamp(70, 180);
+    final currentTargets = NutritionCalculator.resolveEffectiveTargets(prefs);
+
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Bugetul nu poate fi atins fără compromis'),
+        content: Text(
+          'Pentru ținta ta (${prefs.householdSize} pers., ${currentTargets.targetKcal} kcal, ${currentTargets.proteinGrams}g proteine/zi), costul minim estimat e ${minCost.toStringAsFixed(0)} lei (bugetul tău: ${budget.toStringAsFixed(0)} lei).\n\nAlege cum vrei să continuăm:',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'accept'),
+            child: const Text('Acceptă depășirea'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx, 'lower_protein'),
+            child: Text('Scade proteinele la ${lowerProtein}g'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'raise_budget'),
+            child: Text('Crește bugetul la ${suggestedBudget.round()} lei'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || choice == null || choice == 'accept') return;
+
+    if (choice == 'raise_budget') {
+      await ref.read(appDatabaseProvider).savePreferences(
+            UserPreferencesTableCompanion(
+              weeklyBudgetRon: drift.Value(suggestedBudget),
+            ),
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Bugetul săptămânal a fost actualizat la ${suggestedBudget.round()} lei.',
+          ),
+        ),
+      );
+    } else if (choice == 'lower_protein') {
+      await ref.read(appDatabaseProvider).savePreferences(
+            UserPreferencesTableCompanion(
+              macroOverrideEnabled: const drift.Value(true),
+              targetDailyKcal: drift.Value(currentTargets.targetKcal),
+              targetDailyProtein: drift.Value(lowerProtein),
+              targetDailyFat: drift.Value(currentTargets.fatGrams),
+              targetDailyCarbs: drift.Value(
+                ((currentTargets.targetKcal -
+                            lowerProtein * 4 -
+                            currentTargets.fatGrams * 9) /
+                        4)
+                    .round()
+                    .clamp(50, 700),
+              ),
+            ),
+          );
+      if (!mounted) return;
+      await _runGeneration(
+        weekStart,
+        options: const PlanGenerationOptions(
+          enableMealPrep: true,
+          mealPrepExtraDays: 2,
+          optimizeForBudget: true,
+        ),
+      );
     }
   }
 }
@@ -307,52 +466,264 @@ class _WeekHeaderBar extends StatelessWidget {
 
 class _WeekQuickStatsStrip extends StatelessWidget {
   const _WeekQuickStatsStrip({
+    required this.prefs,
     required this.meals,
     required this.targets,
+    required this.weeklyPackageCost,
+    required this.unconfirmedPricesCount,
+    required this.optimizing,
+    required this.onOptimizeCost,
+    required this.onFixHousehold,
   });
 
+  final UserPreferencesTableData prefs;
   final List<PlannedMealWithRecipe> meals;
   final NutritionTargets targets;
+  final double weeklyPackageCost;
+  final int unconfirmedPricesCount;
+  final bool optimizing;
+  final VoidCallback? onOptimizeCost;
+  final VoidCallback onFixHousehold;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final withRecipe = meals.where((m) => m.recipe != null).toList();
-    if (withRecipe.isEmpty) return const SizedBox.shrink();
-
     final totalKcal = withRecipe.fold<int>(0, (sum, m) => sum + m.effectiveKcal);
     final totalProtein =
         withRecipe.fold<double>(0, (sum, m) => sum + m.effectiveProtein);
-    final avgKcal = (totalKcal / 7).round();
-    final avgProtein = (totalProtein / 7).round();
+    final avgKcal = withRecipe.isEmpty ? 0 : (totalKcal / 7).round();
+    final avgProtein = withRecipe.isEmpty ? 0 : (totalProtein / 7).round();
 
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: () => context.push('/profile/needs'),
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: scheme.primary.withValues(alpha: 0.09),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.fitness_center_rounded, size: 16, color: scheme.primary),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Medie/zi: $avgKcal/${targets.targetKcal} kcal • P ${avgProtein}/${targets.proteinGrams}g',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.primary,
+    final protPerKg =
+        prefs.weightKg > 0 ? targets.proteinGrams / prefs.weightKg : 0.0;
+    final highProtTargetWarning = protPerKg > 2.2;
+    final multiPersonWarning = prefs.householdSize > 1;
+
+    final budget = prefs.weeklyBudgetRon;
+    final hasBudget = budget != null && budget > 0;
+    final costPerDay = weeklyPackageCost / 7.0;
+    final budgetRatio = hasBudget ? weeklyPackageCost / budget : null;
+    final overBudget = hasBudget && weeklyPackageCost > budget + 0.01;
+    final costColor = overBudget
+        ? AppColors.danger
+        : (budgetRatio != null && budgetRatio >= 0.88
+            ? AppColors.warning
+            : AppColors.primary);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Column(
+        children: [
+          // 1. Profil, persoane & ținte vs. real
+          InkWell(
+            onTap: () => context.push('/profile/needs'),
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: 0.09),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.fitness_center_rounded,
+                      size: 16, color: scheme.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${prefs.householdSize} pers. • Țintă/zi: ${targets.targetKcal} kcal • ${targets.proteinGrams}g prot. (${protPerKg.toStringAsFixed(1)} g/kg)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: scheme.primary,
+                          ),
+                        ),
+                        if (withRecipe.isNotEmpty)
+                          Text(
+                            'Real (medie/zi): $avgKcal kcal • ${avgProtein}g prot.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: avgProtein > targets.proteinGrams * 1.10
+                                  ? AppColors.danger
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded,
+                      size: 18, color: scheme.primary),
+                ],
+              ),
+            ),
+          ),
+
+          // 2. Atenționări dacă nr. persoane > 1 sau proteine > 2.2 g/kg
+          if (multiPersonWarning)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: InkWell(
+                onTap: onFixHousehold,
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.group_outlined,
+                          size: 16, color: AppColors.warning),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Planul e setat pe ${prefs.householdSize} persoane (lista și costul sunt pt. ${prefs.householdSize}). Apasă pt. 1 pers.',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.warning,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-            Icon(Icons.chevron_right_rounded, size: 18, color: scheme.primary),
+          if (highProtTargetWarning)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: InkWell(
+                onTap: () => context.push('/profile/needs'),
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.danger.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.warning_amber_rounded,
+                          size: 16, color: AppColors.danger),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Ținta de proteine (${protPerKg.toStringAsFixed(1)} g/kg la ${prefs.weightKg.round()} kg) depășește 2,2 g/kg.',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.danger,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+          // 3. Bară „Cost estimat vs. buget” + buton „Optimizează costul”
+          if (withRecipe.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+              decoration: BoxDecoration(
+                color: costColor.withValues(alpha: 0.09),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: costColor.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.savings_outlined, size: 16, color: costColor),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              weeklyPackageCost > 0
+                                  ? 'Cost estimat: ~${weeklyPackageCost.toStringAsFixed(0)} lei'
+                                      '${hasBudget ? ' / ${budget.round()} lei' : '/săpt.'}'
+                                      ' (~${costPerDay.toStringAsFixed(1)} lei/zi)'
+                                  : 'Apasă „Optimizează costul” sau sincronizează lista',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: costColor,
+                              ),
+                            ),
+                            if (unconfirmedPricesCount > 0)
+                              Text(
+                                '$unconfirmedPricesCount produse au preț estimat (neconfirmat)',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      FilledButton.tonalIcon(
+                        onPressed: onOptimizeCost,
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: optimizing
+                            ? const SizedBox(
+                                width: 13,
+                                height: 13,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.tune_rounded, size: 15),
+                        label: const Text(
+                          'Optimizează costul',
+                          style: TextStyle(fontSize: 11.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (budgetRatio != null && weeklyPackageCost > 0) ...[
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(5),
+                      child: LinearProgressIndicator(
+                        value: budgetRatio.clamp(0.0, 1.0),
+                        minHeight: 5,
+                        color: costColor,
+                        backgroundColor: costColor.withValues(alpha: 0.16),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -385,7 +756,8 @@ class _DailyMacroBars extends StatelessWidget {
     final fatRatio = targets.fatGrams > 0 ? fat / targets.fatGrams : 0.0;
 
     final kcalOnTarget = kcalRatio >= 0.95 && kcalRatio <= 1.05;
-    final protOnTarget = protRatio >= 0.90;
+    final protOnTarget = protRatio >= 0.90 && protRatio <= 1.10;
+    final protTooHigh = protRatio > 1.10;
 
     return Container(
       padding: const EdgeInsets.all(10),
@@ -412,7 +784,9 @@ class _DailyMacroBars extends StatelessWidget {
               label: 'Prot',
               text: '${protein.round()}/${targets.proteinGrams}g',
               ratio: protRatio,
-              color: protOnTarget ? AppColors.primary : AppColors.warning,
+              color: protOnTarget
+                  ? AppColors.primary
+                  : (protTooHigh ? AppColors.danger : AppColors.warning),
             ),
           ),
           const SizedBox(width: 8),
@@ -495,6 +869,8 @@ class _WeeklyCalendarList extends ConsumerWidget {
     required this.enabledMeals,
     required this.mealLookup,
     required this.targets,
+    required this.recipeCosts,
+    required this.householdSize,
   });
 
   final DateTime weekStart;
@@ -502,6 +878,8 @@ class _WeeklyCalendarList extends ConsumerWidget {
   final List<String> enabledMeals;
   final Map<String, PlannedMealWithRecipe> mealLookup;
   final NutritionTargets targets;
+  final Map<String, RecipeCostBreakdown> recipeCosts;
+  final int householdSize;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -516,6 +894,7 @@ class _WeeklyCalendarList extends ConsumerWidget {
         var dayProt = 0.0;
         var dayCarbs = 0.0;
         var dayFat = 0.0;
+        var dayCost = 0.0;
 
         for (final mt in enabledMeals) {
           final slot = mealLookup[_mealSlotKey(day, mt)];
@@ -524,6 +903,10 @@ class _WeeklyCalendarList extends ConsumerWidget {
             dayProt += slot.effectiveProtein;
             dayCarbs += slot.effectiveCarbs;
             dayFat += slot.effectiveFat;
+            if (slot.recipe != null) {
+              final c = recipeCosts[slot.recipe!.id]?.costPerServing ?? 0.0;
+              dayCost += c * slot.meal.servingsScale * householdSize;
+            }
           }
         }
 
@@ -577,6 +960,18 @@ class _WeeklyCalendarList extends ConsumerWidget {
                             ),
                           ),
                         ],
+                        const Spacer(),
+                        if (dayCost > 0)
+                          Text(
+                            '~${dayCost.toStringAsFixed(0)} lei/zi',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                          ),
                       ],
                     ),
                     if (dayKcal > 0) ...[
@@ -622,6 +1017,8 @@ class _DailyPlannerView extends ConsumerWidget {
     required this.enabledMeals,
     required this.mealLookup,
     required this.targets,
+    required this.recipeCosts,
+    required this.householdSize,
     required this.onSelectDay,
   });
 
@@ -631,6 +1028,8 @@ class _DailyPlannerView extends ConsumerWidget {
   final List<String> enabledMeals;
   final Map<String, PlannedMealWithRecipe> mealLookup;
   final NutritionTargets targets;
+  final Map<String, RecipeCostBreakdown> recipeCosts;
+  final int householdSize;
   final ValueChanged<DateTime> onSelectDay;
 
   @override
@@ -642,6 +1041,7 @@ class _DailyPlannerView extends ConsumerWidget {
     var prot = 0.0;
     var carbs = 0.0;
     var fat = 0.0;
+    var dayCost = 0.0;
     for (final mt in enabledMeals) {
       final slot = mealLookup[_mealSlotKey(activeDay, mt)];
       if (slot != null) {
@@ -649,6 +1049,11 @@ class _DailyPlannerView extends ConsumerWidget {
         prot += slot.effectiveProtein;
         carbs += slot.effectiveCarbs;
         fat += slot.effectiveFat;
+        if (slot.recipe != null) {
+          dayCost += (recipeCosts[slot.recipe!.id]?.costPerServing ?? 0.0) *
+              slot.meal.servingsScale *
+              householdSize;
+        }
       }
     }
 
@@ -720,6 +1125,20 @@ class _DailyPlannerView extends ConsumerWidget {
                   fat: fat,
                   targets: targets,
                 ),
+                if (dayCost > 0) ...[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      'Cost estimat zi: ~${dayCost.toStringAsFixed(1)} lei',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
               ],
               ...enabledMeals.map((mealType) {

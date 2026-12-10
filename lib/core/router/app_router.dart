@@ -18,6 +18,7 @@ import 'package:masamea/features/recipes/presentation/recipe_editor_screen.dart'
 import 'package:masamea/features/recipes/presentation/recipe_import_screen.dart';
 import 'package:masamea/features/recipes/presentation/recipes_screen.dart';
 import 'package:masamea/features/settings/presentation/settings_screen.dart';
+import 'package:masamea/features/shopping/presentation/reference_prices_screen.dart';
 import 'package:masamea/features/shopping/presentation/shopping_screen.dart';
 
 class _OnboardingRefreshNotifier extends ChangeNotifier {
@@ -71,6 +72,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/settings/preferences',
         builder: (context, state) => const OnboardingScreen(isEditing: true),
+      ),
+      GoRoute(
+        path: '/settings/prices',
+        builder: (context, state) => const ReferencePricesScreen(),
       ),
       GoRoute(
         path: '/profile',

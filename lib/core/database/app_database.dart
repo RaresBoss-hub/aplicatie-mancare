@@ -92,7 +92,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -168,6 +168,22 @@ class AppDatabase extends _$AppDatabase {
             await m.createIndex(idxPlannedMealsDate);
             await m.createIndex(idxShoppingItemsPlan);
             await m.createIndex(idxWeightLogsDate);
+          }
+          if (from < 3) {
+            // v3: preț confirmat de utilizator vs. orientativ + rotunjire la pachet & bază de cămară
+            await m.addColumn(ingredients, ingredients.isUserPrice);
+            await customStatement(
+              'UPDATE ingredients SET is_user_price = 1 WHERE estimated_price IS NOT NULL',
+            );
+            await m.addColumn(shoppingItems, shoppingItems.neededQuantity);
+            await m.addColumn(shoppingItems, shoppingItems.neededUnit);
+            await m.addColumn(shoppingItems, shoppingItems.packDescription);
+            await m.addColumn(shoppingItems, shoppingItems.isPantryStaple);
+            await m.addColumn(shoppingItems, shoppingItems.haveAtHome);
+            await m.addColumn(shoppingItems, shoppingItems.isPriceConfirmed);
+            await customStatement(
+              'UPDATE shopping_items SET is_price_confirmed = 1 WHERE estimated_price IS NOT NULL',
+            );
           }
         },
         beforeOpen: (details) async {
@@ -350,6 +366,59 @@ class AppDatabase extends _$AppDatabase {
           .add(RecipeIngredientWithDetails(recipeIngredient: ri, ingredient: ing));
     }
     return map;
+  }
+
+  // -------------------- Ingrediente & Prețuri de referință --------------------
+
+  Stream<List<Ingredient>> watchAllIngredients() {
+    return (select(ingredients)
+          ..orderBy([(i) => OrderingTerm.asc(i.canonicalName)]))
+        .watch();
+  }
+
+  Future<List<Ingredient>> getAllIngredients() {
+    return (select(ingredients)
+          ..orderBy([(i) => OrderingTerm.asc(i.canonicalName)]))
+        .get();
+  }
+
+  /// Returnează toate ingredientele pentru toate rețetele (util pentru calcul cost rețete).
+  Future<Map<String, List<RecipeIngredientWithDetails>>>
+      getAllRecipeIngredientsGrouped() async {
+    final query = select(recipeIngredients).join([
+      innerJoin(
+        ingredients,
+        ingredients.id.equalsExp(recipeIngredients.ingredientId),
+      ),
+    ]);
+    final rows = await query.get();
+    final map = <String, List<RecipeIngredientWithDetails>>{};
+    for (final row in rows) {
+      final ri = row.readTable(recipeIngredients);
+      final ing = row.readTable(ingredients);
+      map
+          .putIfAbsent(ri.recipeId, () => [])
+          .add(RecipeIngredientWithDetails(recipeIngredient: ri, ingredient: ing));
+    }
+    return map;
+  }
+
+  Future<void> updateIngredientPrice({
+    required String ingredientId,
+    required double? priceRon,
+    required double? refQty,
+    required String? refUnit,
+    required bool isUserPrice,
+  }) async {
+    await (update(ingredients)..where((i) => i.id.equals(ingredientId))).write(
+      IngredientsCompanion(
+        estimatedPrice: Value(priceRon),
+        priceReferenceQty: Value(refQty),
+        priceReferenceUnit: Value(refUnit),
+        isUserPrice: Value(isUserPrice),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
   }
 }
 

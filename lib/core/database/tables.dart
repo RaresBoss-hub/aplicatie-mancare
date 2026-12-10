@@ -51,6 +51,8 @@ class Ingredients extends Table {
   RealColumn get estimatedPrice => real().nullable()();
   RealColumn get priceReferenceQty => real().nullable()();
   TextColumn get priceReferenceUnit => text().nullable()();
+  // v3: true = preț confirmat/introdus de utilizator; false = preț orientativ (estimat)
+  BoolColumn get isUserPrice => boolean().withDefault(const Constant(false))();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
@@ -122,6 +124,14 @@ class ShoppingItems extends Table {
   BoolColumn get isManual => boolean().withDefault(const Constant(false))();
   DateTimeColumn get forDate => dateTime().nullable()();
   BoolColumn get addedToPantry => boolean().withDefault(const Constant(false))();
+  // v3: rotunjire la pachet Lidl, bază de cămară („am deja”) și status preț
+  RealColumn get neededQuantity => real().nullable()();
+  TextColumn get neededUnit => text().nullable()();
+  TextColumn get packDescription => text().nullable()();
+  BoolColumn get isPantryStaple => boolean().withDefault(const Constant(false))();
+  BoolColumn get haveAtHome => boolean().withDefault(const Constant(false))();
+  BoolColumn get isPriceConfirmed =>
+      boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};

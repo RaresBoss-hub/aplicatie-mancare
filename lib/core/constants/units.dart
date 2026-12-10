@@ -1,4 +1,5 @@
-/// Unități de măsură suportate, conversii și formatare prietenoasă în română.
+/// Unități de măsură suportate, conversii și formatare prietenoasă în română
+/// cu acord corect la singular și plural (fără prescurtări criptice „lg”/„lgț”).
 enum UnitDimension { mass, volume, count, other }
 
 class MeasurementUnit {
@@ -6,6 +7,7 @@ class MeasurementUnit {
     required this.key,
     required this.shortLabel,
     required this.label,
+    required this.pluralLabel,
     required this.dimension,
     required this.toBaseFactor,
   });
@@ -13,6 +15,7 @@ class MeasurementUnit {
   final String key;
   final String shortLabel;
   final String label;
+  final String pluralLabel;
   final UnitDimension dimension;
 
   /// Factor de conversie către unitatea de bază:
@@ -20,6 +23,17 @@ class MeasurementUnit {
   /// - volume -> ml
   /// - count/other -> 1
   final double toBaseFactor;
+
+  /// Returnează forma corectă (singular sau plural) pentru [quantity].
+  String labelForQuantity(double quantity) {
+    final absQ = quantity.abs();
+    // În română: 0,25 / 0,5 / 0,75 / 1 -> singular (½ linguriță, 1 lingură);
+    // 0 sau > 1 -> plural (2 lingurițe, 3 linguri, 1,5 linguri).
+    if (absQ > 0 && absQ <= 1.001) {
+      return shortLabel;
+    }
+    return pluralLabel;
+  }
 }
 
 class UnitsCatalog {
@@ -28,6 +42,7 @@ class UnitsCatalog {
       key: 'g',
       shortLabel: 'g',
       label: 'grame',
+      pluralLabel: 'g',
       dimension: UnitDimension.mass,
       toBaseFactor: 1,
     ),
@@ -35,6 +50,7 @@ class UnitsCatalog {
       key: 'kg',
       shortLabel: 'kg',
       label: 'kilograme',
+      pluralLabel: 'kg',
       dimension: UnitDimension.mass,
       toBaseFactor: 1000,
     ),
@@ -42,6 +58,7 @@ class UnitsCatalog {
       key: 'ml',
       shortLabel: 'ml',
       label: 'mililitri',
+      pluralLabel: 'ml',
       dimension: UnitDimension.volume,
       toBaseFactor: 1,
     ),
@@ -49,20 +66,23 @@ class UnitsCatalog {
       key: 'l',
       shortLabel: 'l',
       label: 'litri',
+      pluralLabel: 'l',
       dimension: UnitDimension.volume,
       toBaseFactor: 1000,
     ),
     'lingurita': MeasurementUnit(
       key: 'lingurita',
-      shortLabel: 'lgț',
+      shortLabel: 'linguriță',
       label: 'linguriță',
+      pluralLabel: 'lingurițe',
       dimension: UnitDimension.volume,
       toBaseFactor: 5,
     ),
     'lingura': MeasurementUnit(
       key: 'lingura',
-      shortLabel: 'lg',
+      shortLabel: 'lingură',
       label: 'lingură',
+      pluralLabel: 'linguri',
       dimension: UnitDimension.volume,
       toBaseFactor: 15,
     ),
@@ -70,48 +90,71 @@ class UnitsCatalog {
       key: 'cana',
       shortLabel: 'cană',
       label: 'cană',
+      pluralLabel: 'căni',
       dimension: UnitDimension.volume,
       toBaseFactor: 250,
     ),
     'buc': MeasurementUnit(
       key: 'buc',
       shortLabel: 'buc',
-      label: 'bucăți',
+      label: 'bucată',
+      pluralLabel: 'buc',
       dimension: UnitDimension.count,
       toBaseFactor: 1,
     ),
     'legatura': MeasurementUnit(
       key: 'legatura',
-      shortLabel: 'leg.',
+      shortLabel: 'legătură',
       label: 'legătură',
+      pluralLabel: 'legături',
       dimension: UnitDimension.other,
       toBaseFactor: 1,
     ),
     'catel': MeasurementUnit(
       key: 'catel',
-      shortLabel: 'căței',
+      shortLabel: 'cățel',
       label: 'cățel',
+      pluralLabel: 'căței',
       dimension: UnitDimension.other,
       toBaseFactor: 1,
     ),
     'felie': MeasurementUnit(
       key: 'felie',
-      shortLabel: 'felii',
+      shortLabel: 'felie',
       label: 'felie',
+      pluralLabel: 'felii',
       dimension: UnitDimension.other,
       toBaseFactor: 1,
     ),
     'pachet': MeasurementUnit(
       key: 'pachet',
-      shortLabel: 'pac.',
+      shortLabel: 'pachet',
       label: 'pachet',
+      pluralLabel: 'pachete',
       dimension: UnitDimension.other,
       toBaseFactor: 1,
     ),
     'conserva': MeasurementUnit(
       key: 'conserva',
-      shortLabel: 'cons.',
+      shortLabel: 'conservă',
       label: 'conservă',
+      pluralLabel: 'conserve',
+      dimension: UnitDimension.other,
+      toBaseFactor: 1,
+    ),
+    'borcan': MeasurementUnit(
+      key: 'borcan',
+      shortLabel: 'borcan',
+      label: 'borcan',
+      pluralLabel: 'borcane',
+      dimension: UnitDimension.other,
+      toBaseFactor: 1,
+    ),
+    'sticla': MeasurementUnit(
+      key: 'sticla',
+      shortLabel: 'sticlă',
+      label: 'sticlă',
+      pluralLabel: 'sticle',
       dimension: UnitDimension.other,
       toBaseFactor: 1,
     ),
@@ -119,6 +162,7 @@ class UnitsCatalog {
       key: 'praf',
       shortLabel: 'praf',
       label: 'praf',
+      pluralLabel: 'prafuri',
       dimension: UnitDimension.other,
       toBaseFactor: 1,
     ),
@@ -131,6 +175,7 @@ class UnitsCatalog {
           key: normalized,
           shortLabel: normalized,
           label: normalized,
+          pluralLabel: normalized,
           dimension: UnitDimension.other,
           toBaseFactor: 1,
         );
@@ -207,7 +252,15 @@ class UnitsCatalog {
       case 'conserve':
       case 'cons.':
         return 'conserva';
+      case 'borcan':
+      case 'borcane':
+        return 'borcan';
+      case 'sticla':
+      case 'sticlă':
+      case 'sticle':
+        return 'sticla';
       case 'praf':
+      case 'prafuri':
         return 'praf';
       default:
         return u.isEmpty ? 'buc' : u;
@@ -317,7 +370,8 @@ class UnitsCatalog {
   static String formatQuantity(double quantity, String unitKey) {
     final unit = resolve(unitKey);
     final formattedNum = formatNumber(quantity);
-    return '$formattedNum ${unit.shortLabel}';
+    final unitText = unit.labelForQuantity(quantity);
+    return '$formattedNum $unitText';
   }
 
   static String formatNumber(double value) {

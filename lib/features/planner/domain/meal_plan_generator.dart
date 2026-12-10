@@ -4,20 +4,41 @@ import 'package:masamea/core/constants/diets_and_allergens.dart';
 import 'package:masamea/core/constants/fitness_constants.dart';
 import 'package:masamea/core/database/app_database.dart';
 import 'package:masamea/core/utils/string_utils.dart';
+import 'package:masamea/features/planner/data/planner_repository.dart';
 import 'package:masamea/features/planner/domain/date_utils.dart';
 import 'package:masamea/features/profile/domain/nutrition_calculator.dart';
+import 'package:masamea/features/shopping/domain/cost_calculator.dart';
+import 'package:masamea/features/shopping/domain/package_rounder.dart';
+import 'package:masamea/features/shopping/domain/shopping_list_generator.dart';
 
 const _stapleNormalizedIngredients = <String>{
   'sare',
   'piper negru',
   'ulei de masline',
   'ulei de floarea-soarelui',
+  'ulei de susan',
   'zahar',
   'apa',
   'boia dulce',
+  'boia afumata',
+  'chimion macinat',
   'oregano uscat',
   'cimbru uscat',
+  'rozmarin',
+  'tarhon',
+  'foi de dafin',
   'scortisoara',
+  'turmeric',
+  'pudra de curry',
+  'fulgi de chili',
+  'esenta de vanilie',
+  'otet balsamic',
+  'sos de soia',
+  'mustar',
+  'praf de copt',
+  'miere',
+  'cacao pudra',
+  'pasta de tomate',
 };
 
 const _gymProteinSources = <String>{
@@ -28,6 +49,50 @@ const _gymProteinSources = <String>{
   'peste',
   'oua',
   'lactate',
+};
+
+const _budgetFriendlyProteins = <String>{
+  'pui',
+  'curcan',
+  'oua',
+  'lactate',
+  'vegetal',
+  'leguminoase',
+};
+
+const _expensiveIngredientKeywords = <String>{
+  'file de somon',
+  'somon',
+  'creveti',
+  'file de cod',
+  'pulpa de vita',
+  'carne tocata de vita',
+  'halloumi',
+  'pudra proteica',
+  'avocado',
+  'afine',
+  'zmeura',
+  'capsuni',
+  'migdale',
+  'nuci',
+  'parmezan',
+  'muschiulet de porc',
+  'pastrav',
+  'fructe de padure congelate',
+};
+
+const _cheapCarbFatKeywords = <String>{
+  'orez',
+  'cartof',
+  'ovaz',
+  'paste',
+  'spaghete',
+  'banane',
+  'paine',
+  'malai',
+  'unt de arahide',
+  'gris',
+  'mere',
 };
 
 class GeneratedSlot {
@@ -46,7 +111,7 @@ class GeneratedSlot {
   final Recipe recipe;
   final int servings;
 
-  /// Scalare inteligentă per persoană (ex. 1.25×) pentru încadrare în ±5% kcal și ≥90% proteine.
+  /// Scalare inteligentă per persoană (ex. 1.25×) pentru încadrare în ±5% kcal și [90%, 110%] proteine.
   final double servingsScale;
   final bool isLeftover;
   final int? sourceSlotIndex;
@@ -55,6 +120,8 @@ class GeneratedSlot {
     Recipe? recipe,
     int? servings,
     double? servingsScale,
+    bool? isLeftover,
+    int? Function()? sourceSlotIndex,
   }) {
     return GeneratedSlot(
       date: date,
@@ -62,8 +129,10 @@ class GeneratedSlot {
       recipe: recipe ?? this.recipe,
       servings: servings ?? this.servings,
       servingsScale: servingsScale ?? this.servingsScale,
-      isLeftover: isLeftover,
-      sourceSlotIndex: sourceSlotIndex,
+      isLeftover: isLeftover ?? this.isLeftover,
+      sourceSlotIndex: sourceSlotIndex != null
+          ? sourceSlotIndex()
+          : this.sourceSlotIndex,
     );
   }
 }
@@ -72,12 +141,39 @@ class PlanGenerationOptions {
   const PlanGenerationOptions({
     this.enableMealPrep = false,
     this.mealPrepExtraDays = 1,
+    this.optimizeForBudget = false,
     this.seed,
   });
 
   final bool enableMealPrep;
   final int mealPrepExtraDays;
+
+  /// Activează agresiv meal prep, refolosirea ingredientelor și înlocuirea rețetelor scumpe.
+  final bool optimizeForBudget;
   final int? seed;
+}
+
+/// Raport detaliat întors de generatorul de plan (sloturi + cost pe pachete + status buget).
+class PlanGenerationResult {
+  const PlanGenerationResult({
+    required this.slots,
+    required this.estimatedListCost,
+    required this.dailyEstimatedCost,
+    required this.budgetRon,
+    required this.budgetExceeded,
+    required this.uniqueNonStapleIngredients,
+    required this.shoppingEntries,
+    this.minimumEstimatedCost,
+  });
+
+  final List<GeneratedSlot> slots;
+  final double estimatedListCost;
+  final double dailyEstimatedCost;
+  final double? budgetRon;
+  final bool budgetExceeded;
+  final double? minimumEstimatedCost;
+  final int uniqueNonStapleIngredients;
+  final List<AggregatedShoppingEntry> shoppingEntries;
 }
 
 class RecipeClassification {
@@ -85,23 +181,32 @@ class RecipeClassification {
     required this.dislikedTags,
     required this.foodGroups,
     required this.isSalad,
+    required this.hasExpensiveIngredient,
+    required this.hasCheapCarbOrFat,
+    required this.nonStapleIngredients,
+    required this.stapleIngredients,
+    required this.costPerServing,
   });
 
   final Set<String> dislikedTags;
   final Set<String> foodGroups;
   final bool isSalad;
+  final bool hasExpensiveIngredient;
+  final bool hasCheapCarbOrFat;
+  final Set<String> nonStapleIngredients;
+  final Set<String> stapleIngredients;
+  final double costPerServing;
 }
 
-/// Clasifică o rețetă în categorii („salate”, „humus”, „tofu”, „quinoa”, etc.)
-/// și grupe preferate de sală („pui_curcan”, „vita”, „oua”, „lactate_proteice”, etc.).
+/// Clasifică o rețetă în categorii („salate”, „humus”, „tofu”, „quinoa”, etc.),
+/// grupe preferate de sală și cost estimat pe porție.
 class RecipeGymClassifier {
   static RecipeClassification classify(
     Recipe r,
     List<RecipeIngredientWithDetails> ings,
   ) {
     final normTitle = normalizeRo(r.title);
-    final ingNames =
-        ings.map((i) => i.ingredient.normalizedName).toSet();
+    final ingNames = ings.map((i) => i.ingredient.normalizedName).toSet();
     final explicitGroups = r.foodGroups.toSet();
 
     final disliked = <String>{};
@@ -145,7 +250,9 @@ class RecipeGymClassifier {
         !_gymProteinSources.contains(r.proteinSource)) {
       disliked.add('vegan');
     }
-    if (normTitle.contains('supa crema') || explicitGroups.contains('supe_crema')) {
+    if (normTitle.contains('supa crema') ||
+        normTitle.contains('supa-crema') ||
+        explicitGroups.contains('supe_crema')) {
       disliked.add('supe_crema');
     }
     if (normTitle.contains('ciuperci') ||
@@ -176,15 +283,10 @@ class RecipeGymClassifier {
       groups.add('lactate_proteice');
     }
 
-    if (ingNames.any(
-      (n) =>
-          n.contains('orez') ||
-          n.contains('paste') ||
-          n.contains('spaghet') ||
-          n.contains('cartof') ||
-          n.contains('ovaz') ||
-          n.contains('malai'),
-    )) {
+    final hasCheapCarbOrFat = ingNames.any(
+      (n) => _cheapCarbFatKeywords.any((kw) => n.contains(kw)),
+    );
+    if (hasCheapCarbOrFat) {
       groups.add('carbo_complecsi');
     }
     if (const {'stew', 'baked', 'rice', 'pasta', 'pan', 'bowl'}
@@ -192,24 +294,254 @@ class RecipeGymClassifier {
       groups.add('gatite_consistente');
     }
 
+    final nonStaples = <String>{};
+    final staples = <String>{};
+    var hasExpensive = false;
+    for (final item in ings) {
+      final norm = item.ingredient.normalizedName;
+      if (PackageRounder.isPantryStaple(
+        item.ingredient.canonicalName,
+        item.ingredient.defaultLidlAisle,
+      )) {
+        staples.add(norm);
+      } else {
+        nonStaples.add(norm);
+      }
+      if (_expensiveIngredientKeywords.any((kw) => norm.contains(kw))) {
+        hasExpensive = true;
+      }
+    }
+
+    final costBreakdown = CostCalculator.estimateRecipeCost(
+      defaultServings: r.defaultServings,
+      proteinPerServing: r.proteinPerServing,
+      ingredients: ings,
+    );
+
     return RecipeClassification(
       dislikedTags: disliked,
       foodGroups: groups,
       isSalad: isSalad,
+      hasExpensiveIngredient: hasExpensive,
+      hasCheapCarbOrFat: hasCheapCarbOrFat,
+      nonStapleIngredients: nonStaples,
+      stapleIngredients: staples,
+      costPerServing: costBreakdown.costPerServing,
     );
   }
 }
 
 class MealPlanGenerator {
+  static const double maxProteinOverRatio = 1.10;
+  static const double minProteinRatio = 0.90;
+
+  /// Metodă simplă care întoarce direct lista de sloturi (compatibilă cu apelurile existente).
   static List<GeneratedSlot> generateWeek({
     required DateTime weekStart,
     required List<Recipe> allRecipes,
     required Map<String, List<RecipeIngredientWithDetails>> ingredientsByRecipe,
     required UserPreferencesTableData prefs,
     List<PlannedMeal> lockedMeals = const [],
+    List<PantryItem> pantryItems = const [],
     PlanGenerationOptions options = const PlanGenerationOptions(),
   }) {
-    final rng = Random(options.seed ?? DateTime.now().microsecondsSinceEpoch);
+    return generateWeekWithReport(
+      weekStart: weekStart,
+      allRecipes: allRecipes,
+      ingredientsByRecipe: ingredientsByRecipe,
+      prefs: prefs,
+      lockedMeals: lockedMeals,
+      pantryItems: pantryItems,
+      options: options,
+    ).slots;
+  }
+
+  /// Generează planul săptămânal cu:
+  /// - încadrare strictă în ±5% kcal și [90%, 110%] proteine (fără depășire > +10%!)
+  /// - constrângere dură de buget pe pachete întregi (minus cămară), cu optimizare
+  ///   automată prin înlocuire rețete scumpe, refolosire ingrediente (≤~25 unice) și meal prep
+  /// - raport sincer dacă bugetul nu poate fi atins fără a încălca țintele.
+  static PlanGenerationResult generateWeekWithReport({
+    required DateTime weekStart,
+    required List<Recipe> allRecipes,
+    required Map<String, List<RecipeIngredientWithDetails>> ingredientsByRecipe,
+    required UserPreferencesTableData prefs,
+    List<PlannedMeal> lockedMeals = const [],
+    List<PantryItem> pantryItems = const [],
+    PlanGenerationOptions options = const PlanGenerationOptions(),
+  }) {
+    final classifications = <String, RecipeClassification>{
+      for (final r in allRecipes)
+        r.id: RecipeGymClassifier.classify(
+          r,
+          ingredientsByRecipe[r.id] ?? const [],
+        ),
+    };
+
+    final eligible = filterEligibleRecipes(
+      allRecipes: allRecipes,
+      ingredientsByRecipe: ingredientsByRecipe,
+      prefs: prefs,
+      classifications: classifications,
+    );
+    if (eligible.isEmpty) {
+      return PlanGenerationResult(
+        slots: const [],
+        estimatedListCost: 0,
+        dailyEstimatedCost: 0,
+        budgetRon: prefs.weeklyBudgetRon,
+        budgetExceeded: false,
+        uniqueNonStapleIngredients: 0,
+        shoppingEntries: const [],
+      );
+    }
+
+    final budget = prefs.weeklyBudgetRon;
+    final hasBudgetConstraint = budget != null && budget > 0;
+    final baseSeed = options.seed ?? DateTime.now().microsecondsSinceEpoch;
+    final recipeById = {for (final r in allRecipes) r.id: r};
+    final dailyTargets = NutritionCalculator.resolveEffectiveTargets(prefs);
+
+    // 1. Generare inițială (dacă e activat optimizeForBudget, pornim direct în mod budget-friendly)
+    var bestSlots = _generateSingleCandidate(
+      weekStart: weekStart,
+      eligible: eligible,
+      recipeById: recipeById,
+      ingredientsByRecipe: ingredientsByRecipe,
+      classifications: classifications,
+      prefs: prefs,
+      dailyTargets: dailyTargets,
+      lockedMeals: lockedMeals,
+      enableMealPrep: options.enableMealPrep || options.optimizeForBudget,
+      mealPrepExtraDays: options.optimizeForBudget ? 2 : options.mealPrepExtraDays,
+      budgetMode: options.optimizeForBudget || hasBudgetConstraint,
+      aggressiveBudgetMealPrep: options.optimizeForBudget,
+      seed: baseSeed,
+    );
+
+    var bestEval = _evaluatePlanCost(
+      weekStart: weekStart,
+      slots: bestSlots,
+      lockedMeals: lockedMeals,
+      recipeById: recipeById,
+      ingredientsByRecipe: ingredientsByRecipe,
+      pantryItems: pantryItems,
+    );
+
+    // 2. Dacă depășim bugetul (sau am cerut explicit „Optimizează costul”), rulăm optimizări dedicate!
+    final needsOptimization = options.optimizeForBudget ||
+        (hasBudgetConstraint && bestEval.cost > budget);
+
+    if (needsOptimization && bestSlots.isNotEmpty) {
+      // A) Încercăm 3 variante agresive (meal prep extins + fără vită/somon/creveți/whey + ingrediente comune)
+      for (var attempt = 0; attempt < 4; attempt++) {
+        final cand = _generateSingleCandidate(
+          weekStart: weekStart,
+          eligible: eligible,
+          recipeById: recipeById,
+          ingredientsByRecipe: ingredientsByRecipe,
+          classifications: classifications,
+          prefs: prefs,
+          dailyTargets: dailyTargets,
+          lockedMeals: lockedMeals,
+          enableMealPrep: true,
+          mealPrepExtraDays: 2,
+          budgetMode: true,
+          aggressiveBudgetMealPrep: true,
+          strictBudgetFilter: attempt >= 1,
+          seed: baseSeed + 1009 * (attempt + 1),
+        );
+        final optimized = _iterativeCostReduction(
+          weekStart: weekStart,
+          initialSlots: cand,
+          lockedMeals: lockedMeals,
+          recipeById: recipeById,
+          eligible: eligible,
+          ingredientsByRecipe: ingredientsByRecipe,
+          classifications: classifications,
+          pantryItems: pantryItems,
+          prefs: prefs,
+          dailyTargets: dailyTargets,
+          budget: budget,
+        );
+        final eval = _evaluatePlanCost(
+          weekStart: weekStart,
+          slots: optimized,
+          lockedMeals: lockedMeals,
+          recipeById: recipeById,
+          ingredientsByRecipe: ingredientsByRecipe,
+          pantryItems: pantryItems,
+        );
+        if (eval.cost < bestEval.cost) {
+          bestSlots = optimized;
+          bestEval = eval;
+        }
+        if (hasBudgetConstraint &&
+            bestEval.cost <= budget &&
+            bestEval.uniqueNonStaple <= 25 &&
+            !options.optimizeForBudget) {
+          break;
+        }
+      }
+
+      // B) Optimizare iterativă finală și pe cel mai bun candidat
+      final polished = _iterativeCostReduction(
+        weekStart: weekStart,
+        initialSlots: bestSlots,
+        lockedMeals: lockedMeals,
+        recipeById: recipeById,
+        eligible: eligible,
+        ingredientsByRecipe: ingredientsByRecipe,
+        classifications: classifications,
+        pantryItems: pantryItems,
+        prefs: prefs,
+        dailyTargets: dailyTargets,
+        budget: budget,
+      );
+      final polishedEval = _evaluatePlanCost(
+        weekStart: weekStart,
+        slots: polished,
+        lockedMeals: lockedMeals,
+        recipeById: recipeById,
+        ingredientsByRecipe: ingredientsByRecipe,
+        pantryItems: pantryItems,
+      );
+      if (polishedEval.cost < bestEval.cost) {
+        bestSlots = polished;
+        bestEval = polishedEval;
+      }
+    }
+
+    final exceeded = hasBudgetConstraint && bestEval.cost > budget + 0.01;
+    return PlanGenerationResult(
+      slots: bestSlots,
+      estimatedListCost: bestEval.cost,
+      dailyEstimatedCost: _round2(bestEval.cost / 7.0),
+      budgetRon: budget,
+      budgetExceeded: exceeded,
+      minimumEstimatedCost: exceeded ? bestEval.cost : null,
+      uniqueNonStapleIngredients: bestEval.uniqueNonStaple,
+      shoppingEntries: bestEval.entries,
+    );
+  }
+
+  static List<GeneratedSlot> _generateSingleCandidate({
+    required DateTime weekStart,
+    required List<Recipe> eligible,
+    required Map<String, Recipe> recipeById,
+    required Map<String, List<RecipeIngredientWithDetails>> ingredientsByRecipe,
+    required Map<String, RecipeClassification> classifications,
+    required UserPreferencesTableData prefs,
+    required NutritionTargets dailyTargets,
+    required List<PlannedMeal> lockedMeals,
+    required bool enableMealPrep,
+    required int mealPrepExtraDays,
+    required bool budgetMode,
+    required bool aggressiveBudgetMealPrep,
+    bool strictBudgetFilter = false,
+    required int seed,
+  }) {
+    final rng = Random(seed);
     final days = daysOfWeek(weekStart);
 
     final enabledMeals = prefs.enabledMealTypes.isEmpty
@@ -221,26 +553,21 @@ class MealPlanGenerator {
                 .compareTo(MealType.fromKey(b).sortOrder),
           ));
 
-    // Clasifică toate rețetele o singură dată
-    final classifications = <String, RecipeClassification>{
-      for (final r in allRecipes)
-        r.id: RecipeGymClassifier.classify(
-          r,
-          ingredientsByRecipe[r.id] ?? const [],
-        ),
-    };
+    // În mod buget strict, eliminăm vita, somonul, creveții, pudra proteică scumpă etc. (dacă rămân destule rețete)
+    var workingPool = eligible;
+    if (strictBudgetFilter) {
+      final cheapPool = eligible.where((r) {
+        final cls = classifications[r.id];
+        if (cls == null) return true;
+        if (r.proteinSource == 'vita') return false;
+        if (cls.hasExpensiveIngredient) return false;
+        return cls.costPerServing <= 14.0;
+      }).toList();
+      if (cheapPool.length >= 18) {
+        workingPool = cheapPool;
+      }
+    }
 
-    // 1. Filtrare strictă (dietă/stil alimentație, alergeni, ingrediente excluse, rețete blocate, „Nu vreau”)
-    final eligible = filterEligibleRecipes(
-      allRecipes: allRecipes,
-      ingredientsByRecipe: ingredientsByRecipe,
-      prefs: prefs,
-      classifications: classifications,
-    );
-    if (eligible.isEmpty) return const [];
-
-    // Calculează țintele zilnice & distribuția pe mese
-    final dailyTargets = NutritionCalculator.resolveEffectiveTargets(prefs);
     final mealTargetsList = NutritionCalculator.computeMealTargets(
       daily: dailyTargets,
       enabledMealTypes: enabledMeals,
@@ -253,22 +580,19 @@ class MealPlanGenerator {
 
     final lockedKeys = <String>{};
     final usedRecipeIds = <String>{};
-    final weekIngredientCounts = <String, int>{};
-    final recipeById = {for (final r in allRecipes) r.id: r};
+    final weekNonStapleCounts = <String, int>{};
+    final weekStapleCounts = <String, int>{};
 
     var saladsUsedThisWeek = 0;
     for (final locked in lockedMeals) {
       lockedKeys.add(_slotKey(locked.date, locked.mealType));
       if (locked.recipeId != null) {
         usedRecipeIds.add(locked.recipeId!);
-        if (classifications[locked.recipeId!]?.isSalad == true) {
-          saladsUsedThisWeek++;
+        final cls = classifications[locked.recipeId!];
+        if (cls?.isSalad == true) saladsUsedThisWeek++;
+        if (cls != null) {
+          _trackRecipeIngredients(cls, weekNonStapleCounts, weekStapleCounts);
         }
-        _addRecipeIngredients(
-          locked.recipeId!,
-          ingredientsByRecipe,
-          weekIngredientCounts,
-        );
       }
     }
 
@@ -278,24 +602,92 @@ class MealPlanGenerator {
     final recentDayMainProteins = <String>[];
     String? lastMainCuisine;
 
-    // Meal prep setup
+    // Setup Meal Prep / Resturi (în mod buget agresiv facem batch-cooking pe prânz, cină și opțional mic dejun/gustare)
     final mealPrepSourceIndices = <String, int>{};
     final leftoverTargets = <String, String>{};
-    if (options.enableMealPrep && enabledMeals.contains('pranz')) {
-      final monKey = _slotKey(days[0], 'pranz');
-      if (!lockedKeys.contains(monKey)) {
-        final extra = options.mealPrepExtraDays.clamp(1, 2);
-        for (var d = 1; d <= extra; d++) {
-          final targetKey = _slotKey(days[d], 'pranz');
-          if (!lockedKeys.contains(targetKey)) {
-            leftoverTargets[targetKey] = monKey;
-          }
-        }
+    if (enableMealPrep) {
+      if (enabledMeals.contains('pranz')) {
+        _wireMealPrepChain(
+          days: days,
+          mealType: 'pranz',
+          sourceDayIdx: 0,
+          targetDayIndices: mealPrepExtraDays >= 2 ? [1, 2] : [1],
+          lockedKeys: lockedKeys,
+          leftoverTargets: leftoverTargets,
+        );
+        _wireMealPrepChain(
+          days: days,
+          mealType: 'pranz',
+          sourceDayIdx: 3,
+          targetDayIndices: aggressiveBudgetMealPrep ? [4, 5] : [4],
+          lockedKeys: lockedKeys,
+          leftoverTargets: leftoverTargets,
+        );
       }
-      final thuKey = _slotKey(days[3], 'pranz');
-      final friKey = _slotKey(days[4], 'pranz');
-      if (!lockedKeys.contains(thuKey) && !lockedKeys.contains(friKey)) {
-        leftoverTargets[friKey] = thuKey;
+      if (aggressiveBudgetMealPrep) {
+        if (enabledMeals.contains('cina')) {
+          _wireMealPrepChain(
+            days: days,
+            mealType: 'cina',
+            sourceDayIdx: 0,
+            targetDayIndices: [1, 2],
+            lockedKeys: lockedKeys,
+            leftoverTargets: leftoverTargets,
+          );
+          _wireMealPrepChain(
+            days: days,
+            mealType: 'cina',
+            sourceDayIdx: 3,
+            targetDayIndices: [4, 5, 6],
+            lockedKeys: lockedKeys,
+            leftoverTargets: leftoverTargets,
+          );
+          _wireMealPrepChain(
+            days: days,
+            mealType: 'pranz',
+            sourceDayIdx: 3,
+            targetDayIndices: [6],
+            lockedKeys: lockedKeys,
+            leftoverTargets: leftoverTargets,
+          );
+        }
+        if (enabledMeals.contains('mic_dejun')) {
+          // Aliniat pe aceleași 2 blocuri (L-Ma-Mi și J-V-S-D) ca macro-urile zilnice să rămână exact în țintă
+          _wireMealPrepChain(
+            days: days,
+            mealType: 'mic_dejun',
+            sourceDayIdx: 0,
+            targetDayIndices: [1, 2],
+            lockedKeys: lockedKeys,
+            leftoverTargets: leftoverTargets,
+          );
+          _wireMealPrepChain(
+            days: days,
+            mealType: 'mic_dejun',
+            sourceDayIdx: 3,
+            targetDayIndices: [4, 5, 6],
+            lockedKeys: lockedKeys,
+            leftoverTargets: leftoverTargets,
+          );
+        }
+        if (enabledMeals.contains('gustare')) {
+          _wireMealPrepChain(
+            days: days,
+            mealType: 'gustare',
+            sourceDayIdx: 0,
+            targetDayIndices: [1, 2],
+            lockedKeys: lockedKeys,
+            leftoverTargets: leftoverTargets,
+          );
+          _wireMealPrepChain(
+            days: days,
+            mealType: 'gustare',
+            sourceDayIdx: 3,
+            targetDayIndices: [4, 5, 6],
+            lockedKeys: lockedKeys,
+            leftoverTargets: leftoverTargets,
+          );
+        }
       }
     }
 
@@ -307,6 +699,9 @@ class MealPlanGenerator {
     final maxDayMinutes =
         prefs.maxCookMinutesPerDay >= 120 ? 999 : prefs.maxCookMinutesPerDay;
     final dislikesSalads = prefs.dislikedCategories.contains('salate');
+    final targetDensity = dailyTargets.targetKcal > 0
+        ? (dailyTargets.proteinGrams * 100.0) / dailyTargets.targetKcal
+        : 6.0;
 
     for (var dayIdx = 0; dayIdx < days.length; dayIdx++) {
       final day = days[dayIdx];
@@ -314,16 +709,25 @@ class MealPlanGenerator {
       final daySlotIndices = <int>[];
       final lockedOnDay = <PlannedMeal>[];
 
+      var dayKcalSoFar = 0.0;
+      var dayProtSoFar = 0.0;
+
       for (final locked in lockedMeals) {
         if (isSameDay(locked.date, day)) {
           lockedOnDay.add(locked);
-          if (!locked.isLeftover && locked.recipeId != null) {
-            dayCookMinutesUsed += recipeById[locked.recipeId]?.totalMinutes ?? 0;
+          if (locked.recipeId != null) {
+            final lr = recipeById[locked.recipeId];
+            if (lr != null) {
+              dayKcalSoFar += lr.kcalPerServing * locked.servingsScale;
+              dayProtSoFar += lr.proteinPerServing * locked.servingsScale;
+              if (!locked.isLeftover) {
+                dayCookMinutesUsed += lr.totalMinutes;
+              }
+            }
           }
         }
       }
 
-      // Determină sursa de proteine care a apărut deja 3 zile consecutiv (interzisă ziua 4!)
       String? blockedStreakProtein;
       if (recentDayMainProteins.length >= 3) {
         final last3 =
@@ -335,7 +739,8 @@ class MealPlanGenerator {
 
       String? dayPrimaryProtein;
 
-      for (final mealType in enabledMeals) {
+      for (var mealIdx = 0; mealIdx < enabledMeals.length; mealIdx++) {
+        final mealType = enabledMeals[mealIdx];
         final key = _slotKey(day, mealType);
         if (lockedKeys.contains(key)) continue;
 
@@ -356,6 +761,9 @@ class MealPlanGenerator {
             ),
           );
           daySlotIndices.add(newIdx);
+          dayKcalSoFar += srcSlot.recipe.kcalPerServing * srcSlot.servingsScale;
+          dayProtSoFar +=
+              srcSlot.recipe.proteinPerServing * srcSlot.servingsScale;
           continue;
         }
 
@@ -364,14 +772,27 @@ class MealPlanGenerator {
             (maxDayMinutes - dayCookMinutesUsed).clamp(15, 999);
         final allowSaladHere = !dislikesSalads && saladsUsedThisWeek < 1;
 
+        // Calculează densitatea proteică dorită pentru restul zilei
+        // (ca să nu trecem peste +10% proteine, completând cu carbo/grăsimi ieftine!)
+        final remKcal =
+            (dailyTargets.targetKcal - dayKcalSoFar).clamp(250.0, 4000.0);
+        final remProt =
+            (dailyTargets.proteinGrams - dayProtSoFar).clamp(0.0, 260.0);
+        final desiredDensity =
+            ((remProt * 100.0) / remKcal).clamp(1.5, targetDensity * 1.35);
+
         final picked = _pickBestRecipe(
           mealType: mealType,
           mealTarget: mealTargetByType[mealType],
-          eligible: eligible,
+          desiredProteinDensity: desiredDensity,
+          dailyTargetProtein: dailyTargets.proteinGrams.toDouble(),
+          dayProtSoFar: dayProtSoFar,
+          eligible: workingPool,
           usedRecipeIds: usedRecipeIds,
           ingredientsByRecipe: ingredientsByRecipe,
           classifications: classifications,
-          weekIngredientCounts: weekIngredientCounts,
+          weekNonStapleCounts: weekNonStapleCounts,
+          weekStapleCounts: weekStapleCounts,
           proteinUsage: proteinUsage,
           cuisineUsage: cuisineUsage,
           lastMainProtein: recentDayMainProteins.isNotEmpty
@@ -383,6 +804,7 @@ class MealPlanGenerator {
           prefs: prefs,
           allowSalad: allowSaladHere,
           preferBatchFriendly: isMealPrepSource,
+          budgetMode: budgetMode,
           rng: rng,
         );
 
@@ -403,21 +825,20 @@ class MealPlanGenerator {
           ),
         );
         daySlotIndices.add(newIndex);
+        dayKcalSoFar += picked.kcalPerServing;
+        dayProtSoFar += picked.proteinPerServing;
 
         if (isMealPrepSource) {
           mealPrepSourceIndices[key] = newIndex;
         }
 
         usedRecipeIds.add(picked.id);
-        if (classifications[picked.id]?.isSalad == true) {
-          saladsUsedThisWeek++;
+        final cls = classifications[picked.id];
+        if (cls != null) {
+          if (cls.isSalad) saladsUsedThisWeek++;
+          _trackRecipeIngredients(cls, weekNonStapleCounts, weekStapleCounts);
         }
         dayCookMinutesUsed += picked.totalMinutes;
-        _addRecipeIngredients(
-          picked.id,
-          ingredientsByRecipe,
-          weekIngredientCounts,
-        );
 
         if (mealType == 'pranz' || mealType == 'cina') {
           dayPrimaryProtein ??= picked.proteinSource;
@@ -433,19 +854,61 @@ class MealPlanGenerator {
         recentDayMainProteins.add(dayPrimaryProtein);
       }
 
-      // 2. Optimizator zilnic de calorii (±5%) & proteine (≥90%) prin upgrade + scalare porții
+      // 2. Optimizator zilnic: calorii în ±5% ȘI proteine în [90%, 110%]!
       if (daySlotIndices.isNotEmpty) {
         _optimizeDayToTargets(
           results: results,
           daySlotIndices: daySlotIndices,
           lockedOnDay: lockedOnDay,
           recipeById: recipeById,
-          eligible: eligible,
+          eligible: workingPool,
           usedRecipeIds: usedRecipeIds,
           classifications: classifications,
+          weekNonStapleCounts: weekNonStapleCounts,
           dailyTargets: dailyTargets,
           allowMoreSalads: !dislikesSalads && saladsUsedThisWeek < 1,
           blockedStreakProtein: blockedStreakProtein,
+          budgetMode: budgetMode,
+        );
+      }
+    }
+
+    // Sincronizează final `servingsScale` pentru toate resturile (inclusiv cele generate ulterior)
+    for (var i = 0; i < results.length; i++) {
+      final srcIdx = results[i].sourceSlotIndex;
+      if (srcIdx != null && srcIdx >= 0 && srcIdx < results.length) {
+        results[i] = results[i].copyWith(
+          recipe: results[srcIdx].recipe,
+          servingsScale: results[srcIdx].servingsScale,
+        );
+      }
+    }
+
+    // Re-verifică zilele care au avut resturi actualizate
+    for (var dayIdx = 0; dayIdx < days.length; dayIdx++) {
+      final day = days[dayIdx];
+      final dayIndices = <int>[];
+      for (var i = 0; i < results.length; i++) {
+        if (isSameDay(results[i].date, day)) dayIndices.add(i);
+      }
+      final lockedOnDay =
+          lockedMeals.where((l) => isSameDay(l.date, day)).toList();
+      if (dayIndices.isEmpty) continue;
+      final anyAdjustable = dayIndices.any((idx) => !results[idx].isLeftover);
+      if (anyAdjustable) {
+        _optimizeDayToTargets(
+          results: results,
+          daySlotIndices: dayIndices,
+          lockedOnDay: lockedOnDay,
+          recipeById: recipeById,
+          eligible: workingPool,
+          usedRecipeIds: usedRecipeIds,
+          classifications: classifications,
+          weekNonStapleCounts: weekNonStapleCounts,
+          dailyTargets: dailyTargets,
+          allowMoreSalads: !dislikesSalads && saladsUsedThisWeek < 1,
+          blockedStreakProtein: null,
+          budgetMode: budgetMode,
         );
       }
     }
@@ -453,8 +916,28 @@ class MealPlanGenerator {
     return results;
   }
 
-  /// Ajustează sloturile unei zile (înlocuire pentru proteine + scalare fină `servingsScale`)
-  /// astfel încât ziua să se încadreze în ±5% kcal și ≥90% proteine.
+  static void _wireMealPrepChain({
+    required List<DateTime> days,
+    required String mealType,
+    required int sourceDayIdx,
+    required List<int> targetDayIndices,
+    required Set<String> lockedKeys,
+    required Map<String, String> leftoverTargets,
+  }) {
+    final srcKey = _slotKey(days[sourceDayIdx], mealType);
+    if (lockedKeys.contains(srcKey)) return;
+    for (final dIdx in targetDayIndices) {
+      if (dIdx < 0 || dIdx >= days.length) continue;
+      final tKey = _slotKey(days[dIdx], mealType);
+      if (!lockedKeys.contains(tKey) && !leftoverTargets.containsKey(tKey)) {
+        leftoverTargets[tKey] = srcKey;
+      }
+    }
+  }
+
+  /// Ajustează sloturile unei zile astfel încât:
+  /// - Kcal zilnice să fie în ±5% (`[0.95, 1.05] * targetKcal`)
+  /// - Proteinele zilnice să fie în `[90%, 110%]` din țintă (NU depășesc +10%!).
   static void _optimizeDayToTargets({
     required List<GeneratedSlot> results,
     required List<int> daySlotIndices,
@@ -463,9 +946,11 @@ class MealPlanGenerator {
     required List<Recipe> eligible,
     required Set<String> usedRecipeIds,
     required Map<String, RecipeClassification> classifications,
+    required Map<String, int> weekNonStapleCounts,
     required NutritionTargets dailyTargets,
     required bool allowMoreSalads,
     required String? blockedStreakProtein,
+    required bool budgetMode,
   }) {
     var lockedKcal = 0.0;
     var lockedProt = 0.0;
@@ -495,27 +980,29 @@ class MealPlanGenerator {
     }
 
     final targetKcal = dailyTargets.targetKcal.toDouble();
-    final minProtein = dailyTargets.proteinGrams * 0.90;
+    final minProtein = dailyTargets.proteinGrams * minProteinRatio;
+    final maxProtein = dailyTargets.proteinGrams * maxProteinOverRatio;
 
-    // A) Dacă densitatea proteică totală a zilei e prea mică ca să atingem 90% proteine
-    // la caloriile țintă, înlocuim până la 2 sloturi (ne-resturi) cu rețete mai bogate în proteine.
+    bool isSwappable(int idx) {
+      if (results[idx].isLeftover) return false;
+      final isSource = results.any((o) => o.sourceSlotIndex == idx);
+      return !isSource;
+    }
+
+    // A1) Dacă densitatea proteică proiectată la targetKcal e prea MICĂ (< 90% proteine),
+    // înlocuim până la 2 sloturi cu rețete mai bogate în proteine (fără să sară peste +10%!).
     for (var attempt = 0; attempt < 2; attempt++) {
       final curKcal = dayKcal();
       final curProt = dayProt();
-      final projectedProtAtTarget =
+      final projectedProt =
           curKcal > 0 ? curProt * (targetKcal / curKcal) : curProt;
-      if (projectedProtAtTarget >= minProtein) break;
+      if (projectedProt >= minProtein) break;
 
-      // Găsește slotul ajustabil cu cea mai mică densitate proteică
       int? weakestIdx;
       var weakestDensity = double.infinity;
       for (final idx in daySlotIndices) {
-        final s = results[idx];
-        if (s.isLeftover) continue;
-        // Nu înlocuim o sursă meal-prep deja legată
-        final isSource = results.any((o) => o.sourceSlotIndex == idx);
-        if (isSource) continue;
-        final d = s.recipe.proteinPer100Kcal;
+        if (!isSwappable(idx)) continue;
+        final d = results[idx].recipe.proteinPer100Kcal;
         if (d < weakestDensity) {
           weakestDensity = d;
           weakestIdx = idx;
@@ -535,23 +1022,120 @@ class MealPlanGenerator {
             r.proteinSource == blockedStreakProtein) {
           return false;
         }
+        if (budgetMode && r.proteinSource == 'vita') return false;
         return r.proteinPer100Kcal > weakestDensity + 1.0;
       }).toList()
-        ..sort((a, b) => b.proteinPer100Kcal.compareTo(a.proteinPer100Kcal));
+        ..sort((a, b) {
+          // Preferă rețeta care ne aduce aproape de țintă fără să depășească +10% și care e ieftină
+          final projA = _projectedProtAfterSwap(
+            curKcal,
+            curProt,
+            weakSlot.recipe,
+            a,
+            targetKcal,
+          );
+          final projB = _projectedProtAfterSwap(
+            curKcal,
+            curProt,
+            weakSlot.recipe,
+            b,
+            targetKcal,
+          );
+          final aInBand = projA >= minProtein && projA <= maxProtein;
+          final bInBand = projB >= minProtein && projB <= maxProtein;
+          if (aInBand != bInBand) return aInBand ? -1 : 1;
+          final distA = (projA - dailyTargets.proteinGrams).abs();
+          final distB = (projB - dailyTargets.proteinGrams).abs();
+          if (budgetMode) {
+            final costA = classifications[a.id]?.costPerServing ?? 10.0;
+            final costB = classifications[b.id]?.costPerServing ?? 10.0;
+            return (distA + costA * 2.5).compareTo(distB + costB * 2.5);
+          }
+          return distA.compareTo(distB);
+        });
 
       if (betterCandidates.isEmpty) break;
-
       final replacement = betterCandidates.first;
       usedRecipeIds.remove(weakSlot.recipe.id);
       usedRecipeIds.add(replacement.id);
       results[weakestIdx] = weakSlot.copyWith(recipe: replacement);
     }
 
-    // B) Scalare inteligentă a porțiilor per persoană (păstrând `servingsScale` sincron pentru resturi)
-    final adjustable = daySlotIndices.where((idx) {
-      // Resturile moștenesc scala sursei lor dacă sursa e în altă zi, sau se scalează direct
-      return !results[idx].isLeftover;
-    }).toList();
+    // A2) Dacă densitatea proteică proiectată la targetKcal e prea MARE (> 110% proteine),
+    // înlocuim cel mai proteic slot ajustabil cu o variantă bogată în carbohidrați/grăsimi ieftine!
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final curKcal = dayKcal();
+      final curProt = dayProt();
+      final projectedProt =
+          curKcal > 0 ? curProt * (targetKcal / curKcal) : curProt;
+      if (projectedProt <= maxProtein) break;
+
+      int? heaviestIdx;
+      var heaviestDensity = -1.0;
+      for (final idx in daySlotIndices) {
+        if (!isSwappable(idx)) continue;
+        final d = results[idx].recipe.proteinPer100Kcal;
+        if (d > heaviestDensity) {
+          heaviestDensity = d;
+          heaviestIdx = idx;
+        }
+      }
+      if (heaviestIdx == null) break;
+
+      final heavySlot = results[heaviestIdx];
+      final lighterCandidates = eligible.where((r) {
+        if (usedRecipeIds.contains(r.id)) return false;
+        if (!r.mealTypes.contains(heavySlot.mealType)) return false;
+        if (!allowMoreSalads && classifications[r.id]?.isSalad == true) {
+          return false;
+        }
+        return r.proteinPer100Kcal < heaviestDensity - 0.8;
+      }).toList()
+        ..sort((a, b) {
+          final projA = _projectedProtAfterSwap(
+            curKcal,
+            curProt,
+            heavySlot.recipe,
+            a,
+            targetKcal,
+          );
+          final projB = _projectedProtAfterSwap(
+            curKcal,
+            curProt,
+            heavySlot.recipe,
+            b,
+            targetKcal,
+          );
+          final aInBand = projA >= minProtein && projA <= maxProtein;
+          final bInBand = projB >= minProtein && projB <= maxProtein;
+          if (aInBand != bInBand) return aInBand ? -1 : 1;
+          final aUnderMax = projA <= maxProtein;
+          final bUnderMax = projB <= maxProtein;
+          if (aUnderMax != bUnderMax) return aUnderMax ? -1 : 1;
+
+          final clsA = classifications[a.id];
+          final clsB = classifications[b.id];
+          final scoreA = (projA - dailyTargets.proteinGrams).abs() +
+              (budgetMode ? (clsA?.costPerServing ?? 8.0) * 2.0 : 0.0) -
+              ((clsA?.hasCheapCarbOrFat ?? false) ? 5.0 : 0.0) -
+              _sharedNonStapleCount(clsA, weekNonStapleCounts) * 2.0;
+          final scoreB = (projB - dailyTargets.proteinGrams).abs() +
+              (budgetMode ? (clsB?.costPerServing ?? 8.0) * 2.0 : 0.0) -
+              ((clsB?.hasCheapCarbOrFat ?? false) ? 5.0 : 0.0) -
+              _sharedNonStapleCount(clsB, weekNonStapleCounts) * 2.0;
+          return scoreA.compareTo(scoreB);
+        });
+
+      if (lighterCandidates.isEmpty) break;
+      final replacement = lighterCandidates.first;
+      usedRecipeIds.remove(heavySlot.recipe.id);
+      usedRecipeIds.add(replacement.id);
+      results[heaviestIdx] = heavySlot.copyWith(recipe: replacement);
+    }
+
+    // B) Scalare fină a porțiilor per persoană (`servingsScale`)
+    final adjustable =
+        daySlotIndices.where((idx) => !results[idx].isLeftover).toList();
     if (adjustable.isEmpty) return;
 
     var curAdjKcal = 0.0;
@@ -566,18 +1150,19 @@ class MealPlanGenerator {
       }
     }
 
-    final neededAdjKcal = (targetKcal - fixedDayKcal).clamp(300.0, 5000.0);
+    final neededAdjKcal = (targetKcal - fixedDayKcal).clamp(250.0, 5000.0);
     if (curAdjKcal <= 0) return;
 
-    // 1) Scală uniformă inițială ca să ajungem exact la targetKcal
-    final baseRatio = (neededAdjKcal / curAdjKcal).clamp(0.55, 2.50);
+    // 1) Scală uniformă inițială pentru targetKcal
+    final baseRatio = (neededAdjKcal / curAdjKcal).clamp(0.50, 2.50);
     for (final idx in adjustable) {
       results[idx] = results[idx].copyWith(servingsScale: _roundScale(baseRatio));
     }
 
-    // 2) Dacă proteinele sunt încă sub 90%, creștem ușor scala slotului cu cea mai mare densitate proteică
-    // și scădem corespunzător scala slotului cu cea mai mică densitate proteică (păstrând kcal în ±5%)!
-    if (adjustable.length >= 2 && dayProt() < minProtein) {
+    // 2) Echilibrare proteică (păstrând caloriile constante):
+    //    - dacă dayProt() < minProtein: urcăm cel mai proteic, coborâm cel mai carb/grăsimi
+    //    - dacă dayProt() > maxProtein: coborâm cel mai proteic, urcăm cel mai carb/grăsimi!
+    if (adjustable.length >= 2) {
       final byDensity = adjustable.toList()
         ..sort(
           (a, b) => results[b]
@@ -588,57 +1173,139 @@ class MealPlanGenerator {
       final hiIdx = byDensity.first;
       final loIdx = byDensity.last;
 
-      for (var step = 0; step < 12 && dayProt() < minProtein; step++) {
-        final hi = results[hiIdx];
-        final lo = results[loIdx];
-        if (hi.servingsScale >= 2.45 || lo.servingsScale <= 0.55) break;
+      if (dayProt() < minProtein) {
+        for (var step = 0; step < 16 && dayProt() < minProtein; step++) {
+          final hi = results[hiIdx];
+          final lo = results[loIdx];
+          if (hi.servingsScale >= 2.45 || lo.servingsScale <= 0.50) break;
 
-        final nextHiScale = _roundScale((hi.servingsScale + 0.15).clamp(0.55, 2.50));
-        final addedKcal =
-            (nextHiScale - hi.servingsScale) * hi.recipe.kcalPerServing;
-        final loDeltaScale = lo.recipe.kcalPerServing > 0
-            ? addedKcal / lo.recipe.kcalPerServing
-            : 0.0;
-        final nextLoScale =
-            _roundScale((lo.servingsScale - loDeltaScale).clamp(0.55, 2.50));
+          final nextHiScale =
+              _roundScale((hi.servingsScale + 0.10).clamp(0.50, 2.50));
+          final addedKcal =
+              (nextHiScale - hi.servingsScale) * hi.recipe.kcalPerServing;
+          final loDelta = lo.recipe.kcalPerServing > 0
+              ? addedKcal / lo.recipe.kcalPerServing
+              : 0.0;
+          final nextLoScale =
+              _roundScale((lo.servingsScale - loDelta).clamp(0.50, 2.50));
 
-        results[hiIdx] = hi.copyWith(servingsScale: nextHiScale);
-        results[loIdx] = lo.copyWith(servingsScale: nextLoScale);
+          final prevHi = hi.servingsScale;
+          final prevLo = lo.servingsScale;
+          results[hiIdx] = hi.copyWith(servingsScale: nextHiScale);
+          results[loIdx] = lo.copyWith(servingsScale: nextLoScale);
+          if (dayProt() > maxProtein) {
+            // Nu depășim plafonul de +10%!
+            results[hiIdx] = hi.copyWith(servingsScale: prevHi);
+            results[loIdx] = lo.copyWith(servingsScale: prevLo);
+            break;
+          }
+        }
+      } else if (dayProt() > maxProtein) {
+        // Coborâm slotul cu cea mai mare densitate proteică și urcăm slotul carb/grăsimi!
+        for (var step = 0; step < 20 && dayProt() > maxProtein; step++) {
+          // Încercăm perechi (high -> low) de la cel mai proteic la cel mai puțin proteic
+          var moved = false;
+          for (final hIdx in byDensity) {
+            for (final lIdx in byDensity.reversed) {
+              if (hIdx == lIdx) continue;
+              final hi = results[hIdx];
+              final lo = results[lIdx];
+              if (hi.recipe.proteinPer100Kcal <=
+                  lo.recipe.proteinPer100Kcal + 0.5) {
+                continue;
+              }
+              if (hi.servingsScale <= 0.55 || lo.servingsScale >= 2.45) {
+                continue;
+              }
+              final nextHiScale =
+                  _roundScale((hi.servingsScale - 0.10).clamp(0.50, 2.50));
+              final freedKcal =
+                  (hi.servingsScale - nextHiScale) * hi.recipe.kcalPerServing;
+              final loDelta = lo.recipe.kcalPerServing > 0
+                  ? freedKcal / lo.recipe.kcalPerServing
+                  : 0.0;
+              final nextLoScale =
+                  _roundScale((lo.servingsScale + loDelta).clamp(0.50, 2.50));
+
+              results[hIdx] = hi.copyWith(servingsScale: nextHiScale);
+              results[lIdx] = lo.copyWith(servingsScale: nextLoScale);
+              moved = true;
+              break;
+            }
+            if (moved) break;
+          }
+          if (!moved) break;
+        }
       }
     }
 
-    // 3) Corecție finală fină pe calorii pentru încadrare strictă în ±5%
-    final finalKcal = dayKcal();
+    // 3) Corecție finală pe calorii în ±5% fără să depășim maxProtein!
     final lowBound = targetKcal * 0.95;
     final highBound = targetKcal * 1.05;
-    if (finalKcal < lowBound || finalKcal > highBound) {
-      // Ajustează cel mai mare slot (la deficit, cel mai proteic; la surplus, cel mai puțin proteic)
+    final curK = dayKcal();
+    if (curK < lowBound || curK > highBound) {
+      final needMoreKcal = curK < lowBound;
       final sorted = adjustable.toList()
-        ..sort(
-          (a, b) => finalKcal < lowBound
-              ? results[b]
+        ..sort((a, b) {
+          // Dacă avem nevoie de calorii și suntem aproape de maxProtein, adăugăm la cel mai puțini proteic!
+          final preferLowProt =
+              (needMoreKcal && dayProt() >= dailyTargets.proteinGrams * 0.98) ||
+                  (!needMoreKcal && dayProt() <= minProtein * 1.03);
+          return preferLowProt
+              ? results[a]
                   .recipe
                   .proteinPer100Kcal
-                  .compareTo(results[a].recipe.proteinPer100Kcal)
-              : results[a]
+                  .compareTo(results[b].recipe.proteinPer100Kcal)
+              : results[b]
                   .recipe
                   .proteinPer100Kcal
-                  .compareTo(results[b].recipe.proteinPer100Kcal),
-        );
+                  .compareTo(results[a].recipe.proteinPer100Kcal);
+        });
       for (final idx in sorted) {
         final s = results[idx];
         if (s.recipe.kcalPerServing <= 0) continue;
         final diffKcal = targetKcal - dayKcal();
         final deltaScale = diffKcal / s.recipe.kcalPerServing;
-        final nextScale =
-            _roundScale((s.servingsScale + deltaScale).clamp(0.55, 2.50));
+        var nextScale =
+            _roundScale((s.servingsScale + deltaScale).clamp(0.50, 2.50));
+        // Nu lăsa corecția de calorii să împingă proteinele peste +10%
+        if (deltaScale > 0 && s.recipe.proteinPerServing > 0) {
+          final allowedExtraProt = (maxProtein - dayProt()).clamp(0.0, 999.0);
+          final maxDeltaForProt = allowedExtraProt / s.recipe.proteinPerServing;
+          if (nextScale - s.servingsScale > maxDeltaForProt) {
+            nextScale = _roundScale(
+              (s.servingsScale + maxDeltaForProt).clamp(0.50, 2.50),
+            );
+          }
+        }
         results[idx] = s.copyWith(servingsScale: nextScale);
         final check = dayKcal();
         if (check >= lowBound && check <= highBound) break;
       }
     }
 
-    // 4) Sincronizează `servingsScale` pentru eventualele resturi care au sursa în această zi
+    // 4) Dacă proteinele tot depășesc +10% (ex. zi cu resturi foarte proteice), micșorăm ușor cel mai proteic slot
+    if (dayProt() > maxProtein) {
+      final sortedByProt = adjustable.toList()
+        ..sort(
+          (a, b) => results[b]
+              .recipe
+              .proteinPerServing
+              .compareTo(results[a].recipe.proteinPerServing),
+        );
+      for (final idx in sortedByProt) {
+        final s = results[idx];
+        if (s.recipe.proteinPerServing <= 0) continue;
+        final excessProt = dayProt() - maxProtein;
+        if (excessProt <= 0) break;
+        final reduceScale = (excessProt / s.recipe.proteinPerServing) + 0.05;
+        final nextScale =
+            _roundScale((s.servingsScale - reduceScale).clamp(0.50, 2.50));
+        results[idx] = s.copyWith(servingsScale: nextScale);
+      }
+    }
+
+    // 5) Sincronizează `servingsScale` pentru eventualele resturi care au sursa în această zi
     for (var i = 0; i < results.length; i++) {
       final srcIdx = results[i].sourceSlotIndex;
       if (srcIdx != null && daySlotIndices.contains(srcIdx)) {
@@ -646,6 +1313,294 @@ class MealPlanGenerator {
             results[i].copyWith(servingsScale: results[srcIdx].servingsScale);
       }
     }
+  }
+
+  /// Înlocuiește iterativ cele mai scumpe rețete (neblocate) cu alternative mai ieftine
+  /// cu macro similare și suprapunere mare de ingrediente, verificând costul pe pachete întregi!
+  static List<GeneratedSlot> _iterativeCostReduction({
+    required DateTime weekStart,
+    required List<GeneratedSlot> initialSlots,
+    required List<PlannedMeal> lockedMeals,
+    required Map<String, Recipe> recipeById,
+    required List<Recipe> eligible,
+    required Map<String, List<RecipeIngredientWithDetails>> ingredientsByRecipe,
+    required Map<String, RecipeClassification> classifications,
+    required List<PantryItem> pantryItems,
+    required UserPreferencesTableData prefs,
+    required NutritionTargets dailyTargets,
+    required double? budget,
+  }) {
+    final slots = List<GeneratedSlot>.from(initialSlots);
+    var currentEval = _evaluatePlanCost(
+      weekStart: weekStart,
+      slots: slots,
+      lockedMeals: lockedMeals,
+      recipeById: recipeById,
+      ingredientsByRecipe: ingredientsByRecipe,
+      pantryItems: pantryItems,
+    );
+
+    final dislikesSalads = prefs.dislikedCategories.contains('salate');
+    final days = daysOfWeek(weekStart);
+
+    for (var iter = 0; iter < 14; iter++) {
+      if (budget != null &&
+          currentEval.cost <= budget &&
+          currentEval.uniqueNonStaple <= 25) {
+        break;
+      }
+
+      // Găsește sloturile sursă (ne-resturi) sortate descrescător după cost/porție & ingrediente unice
+      final nonStapleFreq = <String, int>{};
+      for (final s in slots) {
+        if (s.isLeftover) continue;
+        final cls = classifications[s.recipe.id];
+        if (cls == null) continue;
+        for (final ing in cls.nonStapleIngredients) {
+          nonStapleFreq[ing] = (nonStapleFreq[ing] ?? 0) + 1;
+        }
+      }
+
+      final sourceIndices = <int>[];
+      for (var i = 0; i < slots.length; i++) {
+        if (!slots[i].isLeftover) sourceIndices.add(i);
+      }
+
+      sourceIndices.sort((a, b) {
+        final clsA = classifications[slots[a].recipe.id];
+        final clsB = classifications[slots[b].recipe.id];
+        final uniqueA = (clsA?.nonStapleIngredients ?? const <String>{})
+            .where((ing) => (nonStapleFreq[ing] ?? 0) == 1)
+            .length;
+        final uniqueB = (clsB?.nonStapleIngredients ?? const <String>{})
+            .where((ing) => (nonStapleFreq[ing] ?? 0) == 1)
+            .length;
+        final scoreA = (clsA?.costPerServing ?? 0) * slots[a].servings +
+            uniqueA * 6.0 +
+            ((clsA?.hasExpensiveIngredient ?? false) ? 25.0 : 0.0);
+        final scoreB = (clsB?.costPerServing ?? 0) * slots[b].servings +
+            uniqueB * 6.0 +
+            ((clsB?.hasExpensiveIngredient ?? false) ? 25.0 : 0.0);
+        return scoreB.compareTo(scoreA);
+      });
+
+      var improved = false;
+      final usedIds = slots.map((s) => s.recipe.id).toSet();
+
+      for (final targetIdx in sourceIndices.take(6)) {
+        final targetSlot = slots[targetIdx];
+        final targetCls = classifications[targetSlot.recipe.id];
+        final curCost = targetCls?.costPerServing ?? 10.0;
+
+        // Caută top 6 alternative mai ieftine cu același mealType și suprapunere mare de ingrediente
+        // (fără să repete o rețetă deja folosită în alt slot sursă din săptămână!)
+        final alternatives = eligible.where((r) {
+          if (r.id == targetSlot.recipe.id) return false;
+          if (usedIds.contains(r.id)) return false;
+          if (!r.mealTypes.contains(targetSlot.mealType)) return false;
+          if (dislikesSalads && classifications[r.id]?.isSalad == true) {
+            return false;
+          }
+          if (r.proteinSource == 'vita') return false;
+          final c = classifications[r.id];
+          if (c == null) return false;
+          if (c.hasExpensiveIngredient) return false;
+          return c.costPerServing <= curCost + 1.5;
+        }).toList()
+          ..sort((a, b) {
+            final ca = classifications[a.id]!;
+            final cb = classifications[b.id]!;
+            final newIngA = ca.nonStapleIngredients
+                .where((n) => (nonStapleFreq[n] ?? 0) == 0)
+                .length;
+            final newIngB = cb.nonStapleIngredients
+                .where((n) => (nonStapleFreq[n] ?? 0) == 0)
+                .length;
+            final protDiffA =
+                (a.proteinPerServing - targetSlot.recipe.proteinPerServing)
+                    .abs();
+            final protDiffB =
+                (b.proteinPerServing - targetSlot.recipe.proteinPerServing)
+                    .abs();
+            // Favorizăm puternic cost mic + zero ingrediente noi + macro apropiate
+            final sA = ca.costPerServing * 4.0 + newIngA * 5.0 + protDiffA * 0.25;
+            final sB = cb.costPerServing * 4.0 + newIngB * 5.0 + protDiffB * 0.25;
+            return sA.compareTo(sB);
+          });
+
+        for (final alt in alternatives.take(5)) {
+          final trial = List<GeneratedSlot>.from(slots);
+          trial[targetIdx] = targetSlot.copyWith(recipe: alt);
+          // Actualizează și resturile care depind de acest slot sursă
+          for (var i = 0; i < trial.length; i++) {
+            if (trial[i].sourceSlotIndex == targetIdx) {
+              trial[i] = trial[i].copyWith(recipe: alt);
+            }
+          }
+
+          // Re-optimizează zilele afectate (păstrând ±5% kcal și ≤ +10% proteine!)
+          final affectedDays = <DateTime>{dateOnly(targetSlot.date)};
+          for (final s in trial) {
+            if (s.sourceSlotIndex == targetIdx) {
+              affectedDays.add(dateOnly(s.date));
+            }
+          }
+          final trialUsed = Set<String>.from(usedIds)..add(alt.id);
+          for (final day in days) {
+            if (!affectedDays.any((d) => isSameDay(d, day))) continue;
+            final dayIndices = <int>[];
+            for (var i = 0; i < trial.length; i++) {
+              if (isSameDay(trial[i].date, day)) dayIndices.add(i);
+            }
+            if (dayIndices.isEmpty) continue;
+            final lockedOnDay =
+                lockedMeals.where((l) => isSameDay(l.date, day)).toList();
+            _optimizeDayToTargets(
+              results: trial,
+              daySlotIndices: dayIndices,
+              lockedOnDay: lockedOnDay,
+              recipeById: recipeById,
+              eligible: eligible,
+              usedRecipeIds: trialUsed,
+              classifications: classifications,
+              weekNonStapleCounts: nonStapleFreq,
+              dailyTargets: dailyTargets,
+              allowMoreSalads: !dislikesSalads,
+              blockedStreakProtein: null,
+              budgetMode: true,
+            );
+          }
+
+          // Verifică să nu fi stricat țintele zilnice de proteine/calorii
+          if (!_daysRespectTargets(
+            trial,
+            days,
+            lockedMeals,
+            recipeById,
+            dailyTargets,
+          )) {
+            continue;
+          }
+
+          final trialEval = _evaluatePlanCost(
+            weekStart: weekStart,
+            slots: trial,
+            lockedMeals: lockedMeals,
+            recipeById: recipeById,
+            ingredientsByRecipe: ingredientsByRecipe,
+            pantryItems: pantryItems,
+          );
+
+          if (trialEval.cost < currentEval.cost - 0.5 ||
+              (trialEval.cost <= currentEval.cost + 0.2 &&
+                  trialEval.uniqueNonStaple < currentEval.uniqueNonStaple)) {
+            slots
+              ..clear()
+              ..addAll(trial);
+            currentEval = trialEval;
+            improved = true;
+            break;
+          }
+        }
+        if (improved) break;
+      }
+
+      if (!improved) break;
+    }
+
+    return slots;
+  }
+
+  static bool _daysRespectTargets(
+    List<GeneratedSlot> slots,
+    List<DateTime> days,
+    List<PlannedMeal> lockedMeals,
+    Map<String, Recipe> recipeById,
+    NutritionTargets targets,
+  ) {
+    final minKcal = targets.targetKcal * 0.93;
+    final maxKcal = targets.targetKcal * 1.07;
+    final minProt = targets.proteinGrams * 0.88;
+    final maxProt = targets.proteinGrams * maxProteinOverRatio;
+
+    for (final day in days) {
+      var kcal = 0.0;
+      var prot = 0.0;
+      var count = 0;
+      for (final s in slots) {
+        if (!isSameDay(s.date, day)) continue;
+        kcal += s.recipe.kcalPerServing * s.servingsScale;
+        prot += s.recipe.proteinPerServing * s.servingsScale;
+        count++;
+      }
+      for (final l in lockedMeals) {
+        if (!isSameDay(l.date, day) || l.recipeId == null) continue;
+        final r = recipeById[l.recipeId];
+        if (r == null) continue;
+        kcal += r.kcalPerServing * l.servingsScale;
+        prot += r.proteinPerServing * l.servingsScale;
+        count++;
+      }
+      if (count == 0) continue;
+      if (kcal < minKcal || kcal > maxKcal) return false;
+      if (prot < minProt || prot > maxProt) return false;
+    }
+    return true;
+  }
+
+  static ({
+    double cost,
+    int uniqueNonStaple,
+    List<AggregatedShoppingEntry> entries,
+  }) _evaluatePlanCost({
+    required DateTime weekStart,
+    required List<GeneratedSlot> slots,
+    required List<PlannedMeal> lockedMeals,
+    required Map<String, Recipe> recipeById,
+    required Map<String, List<RecipeIngredientWithDetails>> ingredientsByRecipe,
+    required List<PantryItem> pantryItems,
+  }) {
+    final fakeMeals = <PlannedMealWithRecipe>[];
+    var seq = 0;
+    for (final s in slots) {
+      fakeMeals.add(
+        PlannedMealWithRecipe(
+          meal: PlannedMeal(
+            id: 'sim_${seq++}',
+            mealPlanId: 'sim',
+            date: s.date,
+            mealType: s.mealType,
+            recipeId: s.recipe.id,
+            customTitle: null,
+            servings: s.servings,
+            isLocked: false,
+            isCooked: false,
+            isLeftover: s.isLeftover,
+            sourcePlannedMealId: null,
+            sortOrder: 0,
+            servingsScale: s.servingsScale,
+          ),
+          recipe: s.recipe,
+        ),
+      );
+    }
+    for (final l in lockedMeals) {
+      fakeMeals.add(
+        PlannedMealWithRecipe(
+          meal: l,
+          recipe: l.recipeId != null ? recipeById[l.recipeId] : null,
+        ),
+      );
+    }
+
+    final entries = ShoppingListGenerator.generate(
+      meals: fakeMeals,
+      ingredientsByRecipe: ingredientsByRecipe,
+      pantryItems: pantryItems,
+    );
+    final cost = ShoppingListGenerator.computeMainListCost(entries);
+    final uniqueNonStaple = entries.where((e) => !e.isPantryStaple).length;
+    return (cost: cost, uniqueNonStaple: uniqueNonStaple, entries: entries);
   }
 
   static List<Recipe> suggestSwapAlternatives({
@@ -674,7 +1629,11 @@ class MealPlanGenerator {
     final weekIngredients = <String, int>{};
     for (final rid in usedWeekRecipeIds) {
       if (rid == currentRecipeId) continue;
-      _addRecipeIngredients(rid, ingredientsByRecipe, weekIngredients);
+      final cls = classifications[rid];
+      if (cls == null) continue;
+      for (final ing in cls.nonStapleIngredients) {
+        weekIngredients[ing] = (weekIngredients[ing] ?? 0) + 1;
+      }
     }
 
     final matchingMeal = eligible
@@ -697,14 +1656,12 @@ class MealPlanGenerator {
       final sa = _scoreSwapCandidate(
         a,
         weekIngredients,
-        ingredientsByRecipe,
         classifications[a.id],
         prefs,
       );
       final sb = _scoreSwapCandidate(
         b,
         weekIngredients,
-        ingredientsByRecipe,
         classifications[b.id],
         prefs,
       );
@@ -762,31 +1719,31 @@ class MealPlanGenerator {
     final basePool = allRecipes.where(passesBase).toList();
     if (dislikedCats.isEmpty) return basePool;
 
-    // Aplică excluderea fermă pentru „Nu vreau” (ex. salate, humus, tofu, quinoa...)
     final strictPool = basePool.where((r) {
       final cls = classifications?[r.id] ??
           RecipeGymClassifier.classify(r, ingredientsByRecipe[r.id] ?? const []);
       for (final d in dislikedCats) {
         if (cls.dislikedTags.contains(d)) return false;
-        // Suport și pentru etichete libere introduse de utilizator
         if (normalizeRo(r.title).contains(normalizeRo(d))) return false;
       }
       return true;
     }).toList();
 
-    // Dacă utilizatorul are o dietă extrem de restrictivă (ex. vegan + fără gluten + nu vreau leguminoase)
-    // și pool-ul strict devine prea mic (< 7 rețete), păstrăm pool-ul de bază dar penalizăm masiv la scor.
     return strictPool.length >= 7 ? strictPool : basePool;
   }
 
   static Recipe? _pickBestRecipe({
     required String mealType,
     required MealSlotMacroTarget? mealTarget,
+    required double desiredProteinDensity,
+    required double dailyTargetProtein,
+    required double dayProtSoFar,
     required List<Recipe> eligible,
     required Set<String> usedRecipeIds,
     required Map<String, List<RecipeIngredientWithDetails>> ingredientsByRecipe,
     required Map<String, RecipeClassification> classifications,
-    required Map<String, int> weekIngredientCounts,
+    required Map<String, int> weekNonStapleCounts,
+    required Map<String, int> weekStapleCounts,
     required Map<String, int> proteinUsage,
     required Map<String, int> cuisineUsage,
     required String? lastMainProtein,
@@ -796,6 +1753,7 @@ class MealPlanGenerator {
     required UserPreferencesTableData prefs,
     required bool allowSalad,
     required bool preferBatchFriendly,
+    required bool budgetMode,
     required Random rng,
   }) {
     var candidates = eligible.where((r) {
@@ -816,7 +1774,6 @@ class MealPlanGenerator {
     }
     if (candidates.isEmpty) return null;
 
-    // Limită: maxim 3 zile consecutive cu aceeași sursă principală de proteine
     final isMainMeal = mealType == 'pranz' || mealType == 'cina';
     if (isMainMeal && blockedStreakProtein != null) {
       final nonStreak = candidates
@@ -845,65 +1802,118 @@ class MealPlanGenerator {
     final favIngs = prefs.favoriteIngredients.map(normalizeRo).toSet();
     final dislikedIngs = prefs.dislikedIngredients.map(normalizeRo).toSet();
 
+    final uniqueNonStaplesSoFar = weekNonStapleCounts.length;
+    final budgetPerPerson = (prefs.weeklyBudgetRon != null && prefs.householdSize > 0)
+        ? prefs.weeklyBudgetRon! / prefs.householdSize
+        : null;
+    final tightBudget =
+        budgetMode || (budgetPerPerson != null && budgetPerPerson <= 300);
+
     final scored = <(Recipe, double)>[];
     for (final r in candidates) {
       var score = 50.0;
       final cls = classifications[r.id];
 
-      // 1. Densitate proteică (g proteine / 100 kcal) — cel mai important semnal pt. sală!
+      // 1. Potrivire la densitatea proteică necesară (NU maximizare nelimitată!)
+      //    Penalizează excesul de proteine > +10% față de țintă și încurajează carbo/grăsimi
+      //    ieftine după ce proteinele zilei sunt aproape atinse.
       final density = r.proteinPer100Kcal;
-      score += min(density, 14.0) * (isGymOmnivor ? 3.2 : 1.6);
+      final densityDiff = (density - desiredProteinDensity).abs();
+      score += (22.0 - min(densityDiff, 8.0) * 3.4);
 
-      // 2. Surse clasice de sală & grupe preferate
-      if (isGymOmnivor && _gymProteinSources.contains(r.proteinSource)) {
-        score += 14.0;
+      if (dayProtSoFar + r.proteinPerServing > dailyTargetProtein * maxProteinOverRatio) {
+        score -= 22.0;
       }
+      if (desiredProteinDensity < 5.5 && (cls?.hasCheapCarbOrFat ?? false)) {
+        score += 10.0;
+      }
+
+      // 2. Surse de proteine & grupe preferate
+      if (tightBudget) {
+        // Implicit preferă pui, curcan, ouă, ton, brânză de vaci, iaurt grecesc;
+        // vita doar dacă bugetul permite generos.
+        if (_budgetFriendlyProteins.contains(r.proteinSource) ||
+            (r.proteinSource == 'peste' &&
+                normalizeRo(r.title).contains('ton'))) {
+          score += 12.0;
+        }
+        if (r.proteinSource == 'vita') {
+          score -= 36.0;
+        }
+        if (cls?.hasExpensiveIngredient == true) {
+          score -= 26.0;
+        }
+        // Scor direct după costul pe porție
+        final cost = cls?.costPerServing ?? 10.0;
+        score += (14.0 - min(cost, 22.0)) * 2.2;
+      } else if (isGymOmnivor && _gymProteinSources.contains(r.proteinSource)) {
+        score += 10.0;
+      }
+
       if (cls != null) {
         final matchedGroups = cls.foodGroups.intersection(preferredGroups).length;
-        score += min(matchedGroups, 3) * 5.0;
-
-        // Penalizare puternică pentru categorii din „Nu vreau” (în caz de fallback pool)
+        score += min(matchedGroups, 3) * 4.0;
         final hitDisliked = cls.dislikedTags.intersection(dislikedCats).length;
         score -= hitDisliked * 45.0;
       }
 
-      // 3. Potrivire la ținta mesei (și bonus post-antrenament pt. proteine + carbo)
+      // 3. Potrivire la ținta mesei
       if (mealTarget != null) {
         final kcalDiffRatio =
             (r.kcalPerServing - mealTarget.kcal).abs() / max(mealTarget.kcal, 200);
-        score -= min(kcalDiffRatio, 1.0) * 12.0;
+        score -= min(kcalDiffRatio, 1.0) * 10.0;
         if (mealTarget.isPostWorkout) {
-          score += min(r.proteinPerServing, 50) * 0.35;
-          score += min(r.carbsPerServing, 70) * 0.2;
-          if (r.fitnessTags.contains('post_antrenament')) score += 12.0;
+          score += min(r.carbsPerServing, 70) * 0.18;
+          if (r.fitnessTags.contains('post_antrenament')) score += 8.0;
         }
       }
 
-      // 4. Reutilizare ingrediente anti-risipă (Lidl)
+      // 4. Reutilizare ingrediente (non-staple + condimente/conserve comune) & limită ~25 unice
       final ings = ingredientsByRecipe[r.id] ?? const [];
-      var sharedCount = 0;
+      var sharedNonStaple = 0;
+      var newNonStaple = 0;
+      var sharedStaple = 0;
       for (final item in ings) {
         final norm = item.ingredient.normalizedName;
-        if (_stapleNormalizedIngredients.contains(norm)) continue;
-        if ((weekIngredientCounts[norm] ?? 0) > 0) sharedCount++;
         if (favIngs.any((f) => norm.contains(f))) score += 4.0;
         if (dislikedIngs.any((d) => norm.contains(d))) score -= 18.0;
-      }
-      score += min(sharedCount, 5) * 3.5;
 
-      // 5. Varietate proteine & bucătării
+        if (_stapleNormalizedIngredients.contains(norm) ||
+            PackageRounder.isPantryStaple(
+              item.ingredient.canonicalName,
+              item.ingredient.defaultLidlAisle,
+            )) {
+          if ((weekStapleCounts[norm] ?? 0) > 0) sharedStaple++;
+        } else {
+          if ((weekNonStapleCounts[norm] ?? 0) > 0) {
+            sharedNonStaple++;
+          } else {
+            newNonStaple++;
+          }
+        }
+      }
+      score += min(sharedNonStaple, 6) * (tightBudget ? 6.5 : 4.0);
+      score += min(sharedStaple, 4) * 1.8;
+
+      if (tightBudget) {
+        score -= newNonStaple * (uniqueNonStaplesSoFar >= 18 ? 7.5 : 3.0);
+      } else if (uniqueNonStaplesSoFar >= 22) {
+        score -= newNonStaple * 4.5;
+      }
+
+      // 5. Varietate proteine & bucătării (mai blândă în mod buget strict ca să păstrăm ingrediente comune)
       if (isMainMeal) {
         if (lastMainProtein != null && r.proteinSource == lastMainProtein) {
-          score -= 10.0;
+          score -= tightBudget ? 4.0 : 9.0;
         }
-        score -= (proteinUsage[r.proteinSource] ?? 0) * 3.5;
+        score -= (proteinUsage[r.proteinSource] ?? 0) * (tightBudget ? 1.5 : 3.0);
         if (lastMainCuisine != null && r.cuisine == lastMainCuisine) {
-          score -= 8.0;
+          score -= tightBudget ? 2.5 : 7.0;
         }
-        score -= (cuisineUsage[r.cuisine] ?? 0) * 2.5;
+        score -= (cuisineUsage[r.cuisine] ?? 0) * (tightBudget ? 1.0 : 2.0);
       }
 
-      // 6. Feedback utilizator („Mai multe ca aceasta” / „Nu mai vreau rețete ca aceasta”)
+      // 6. Feedback utilizator
       final recipeFeatureTags = <String>{
         'protein:${r.proteinSource}',
         'cat:${r.imageCategory}',
@@ -916,7 +1926,7 @@ class MealPlanGenerator {
       }
 
       // 7. Preferințe & favorite
-      if (favCuisines.contains(r.cuisine)) score += 5.0;
+      if (favCuisines.contains(r.cuisine)) score += 4.0;
       if (dislikedCuisines.contains(r.cuisine)) score -= 18.0;
       if (r.isFavorite) score += 8.0;
       if (r.rating >= 4) score += 6.0;
@@ -927,39 +1937,41 @@ class MealPlanGenerator {
         if (r.fitnessTags.contains('meal_prep') ||
             const {'stew', 'soup', 'baked', 'rice', 'pasta', 'bowl'}
                 .contains(r.imageCategory)) {
-          score += 14.0;
+          score += 12.0;
         }
       }
 
-      // 9. Zgomot mic pentru varietate la regenerări
-      score += rng.nextDouble() * 6.0;
+      // 9. Zgomot mic pentru varietate
+      score += rng.nextDouble() * (tightBudget ? 3.0 : 5.5);
       scored.add((r, score));
     }
 
     scored.sort((a, b) => b.$2.compareTo(a.$2));
-    final topN = min(3, scored.length);
+    final topN = min(tightBudget ? 2 : 3, scored.length);
     return scored[rng.nextInt(topN)].$1;
   }
 
   static double _scoreSwapCandidate(
     Recipe r,
     Map<String, int> weekIngredients,
-    Map<String, List<RecipeIngredientWithDetails>> ingredientsByRecipe,
     RecipeClassification? cls,
     UserPreferencesTableData prefs,
   ) {
-    var score = r.proteinPer100Kcal * 2.5;
-    final ings = ingredientsByRecipe[r.id] ?? const [];
-    for (final item in ings) {
-      final norm = item.ingredient.normalizedName;
-      if (!_stapleNormalizedIngredients.contains(norm) &&
-          (weekIngredients[norm] ?? 0) > 0) {
-        score += 3.5;
+    var score = 30.0;
+    if (cls != null) {
+      for (final norm in cls.nonStapleIngredients) {
+        if ((weekIngredients[norm] ?? 0) > 0) {
+          score += 4.5;
+        }
       }
-    }
-    if (cls != null &&
-        cls.dislikedTags.intersection(prefs.dislikedCategories.toSet()).isNotEmpty) {
-      score -= 40.0;
+      if (cls.dislikedTags
+          .intersection(prefs.dislikedCategories.toSet())
+          .isNotEmpty) {
+        score -= 40.0;
+      }
+      if (prefs.weeklyBudgetRon != null && prefs.weeklyBudgetRon! > 0) {
+        score -= cls.costPerServing * 1.4;
+      }
     }
     if (r.isFavorite) score += 6.0;
     score += r.rating * 1.5;
@@ -968,20 +1980,46 @@ class MealPlanGenerator {
     return score;
   }
 
-  static void _addRecipeIngredients(
-    String recipeId,
-    Map<String, List<RecipeIngredientWithDetails>> ingredientsByRecipe,
+  static double _projectedProtAfterSwap(
+    double curKcal,
+    double curProt,
+    Recipe removed,
+    Recipe added,
+    double targetKcal,
+  ) {
+    final nextKcal = curKcal - removed.kcalPerServing + added.kcalPerServing;
+    final nextProt =
+        curProt - removed.proteinPerServing + added.proteinPerServing;
+    return nextKcal > 0 ? nextProt * (targetKcal / nextKcal) : nextProt;
+  }
+
+  static int _sharedNonStapleCount(
+    RecipeClassification? cls,
     Map<String, int> counts,
   ) {
-    final ings = ingredientsByRecipe[recipeId] ?? const [];
-    for (final item in ings) {
-      final norm = item.ingredient.normalizedName;
-      if (_stapleNormalizedIngredients.contains(norm)) continue;
-      counts[norm] = (counts[norm] ?? 0) + 1;
+    if (cls == null) return 0;
+    var shared = 0;
+    for (final n in cls.nonStapleIngredients) {
+      if ((counts[n] ?? 0) > 0) shared++;
+    }
+    return shared;
+  }
+
+  static void _trackRecipeIngredients(
+    RecipeClassification cls,
+    Map<String, int> nonStapleCounts,
+    Map<String, int> stapleCounts,
+  ) {
+    for (final n in cls.nonStapleIngredients) {
+      nonStapleCounts[n] = (nonStapleCounts[n] ?? 0) + 1;
+    }
+    for (final s in cls.stapleIngredients) {
+      stapleCounts[s] = (stapleCounts[s] ?? 0) + 1;
     }
   }
 
   static double _roundScale(double v) => (v * 20).round() / 20.0;
+  static double _round2(double v) => (v * 100).round() / 100.0;
 
   static String _slotKey(DateTime date, String mealType) =>
       '${date.year}-${date.month}-${date.day}_$mealType';

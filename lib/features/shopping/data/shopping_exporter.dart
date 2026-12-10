@@ -15,8 +15,9 @@ class ShoppingExporter {
     String? customTitle,
     bool includeChecked = false,
   }) {
+    final active = items.where((i) => !(i.isPantryStaple && i.haveAtHome));
     final visible =
-        includeChecked ? items : items.where((i) => !i.isChecked).toList();
+        (includeChecked ? active : active.where((i) => !i.isChecked)).toList();
     final grouped = <LidlAisle, List<ShoppingItem>>{};
     for (final item in visible) {
       final aisle = LidlAisle.fromKey(item.lidlAisle);
@@ -46,7 +47,9 @@ class ShoppingExporter {
         final box = item.isChecked ? '[x]' : '[ ]';
         final qty = UnitsCatalog.formatQuantity(item.quantity, item.unit);
         final priceStr = item.estimatedPrice != null
-            ? ' (~${item.estimatedPrice!.toStringAsFixed(2)} lei)'
+            ? (item.isPriceConfirmed
+                ? ' (${item.estimatedPrice!.toStringAsFixed(2)} lei)'
+                : ' (~${item.estimatedPrice!.toStringAsFixed(2)} lei est.)')
             : '';
         if (item.estimatedPrice != null) {
           totalEst += item.estimatedPrice!;
@@ -70,16 +73,18 @@ class ShoppingExporter {
     double? weeklyBudgetRon,
     String? customTitle,
   }) async {
+    final activeItems =
+        items.where((i) => !(i.isPantryStaple && i.haveAtHome)).toList();
     final doc = pw.Document();
     final grouped = <LidlAisle, List<ShoppingItem>>{};
-    for (final item in items) {
+    for (final item in activeItems) {
       final aisle = LidlAisle.fromKey(item.lidlAisle);
       grouped.putIfAbsent(aisle, () => []).add(item);
     }
     final sortedAisles = grouped.keys.toList()
       ..sort((a, b) => a.order.compareTo(b.order));
 
-    final totalEst = items.fold<double>(
+    final totalEst = activeItems.fold<double>(
       0,
       (sum, i) => sum + (i.estimatedPrice ?? 0),
     );
@@ -108,7 +113,7 @@ class ShoppingExporter {
                   ),
                   pw.SizedBox(height: 4),
                   pw.Text(
-                    _pdfSafe('Generata cu MasaMea • ${items.length} produse'),
+                    _pdfSafe('Generata cu MasaMea • ${activeItems.length} produse'),
                     style: const pw.TextStyle(
                       fontSize: 10,
                       color: PdfColors.grey700,

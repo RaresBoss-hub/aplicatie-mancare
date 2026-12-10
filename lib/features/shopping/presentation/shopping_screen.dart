@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:masamea/core/constants/lidl_aisles.dart';
 import 'package:masamea/core/constants/units.dart';
 import 'package:masamea/core/database/app_database.dart';
@@ -39,6 +40,23 @@ class _ShoppingItemRow extends _ShoppingListRow {
   final bool isLastInSection;
 }
 
+class _PantryStaplesHeaderRow extends _ShoppingListRow {
+  const _PantryStaplesHeaderRow({
+    required this.totalCount,
+    required this.haveAtHomeCount,
+  });
+
+  final int totalCount;
+  final int haveAtHomeCount;
+}
+
+class _PantryStapleItemRow extends _ShoppingListRow {
+  const _PantryStapleItemRow(this.item, {required this.isLastInSection});
+
+  final ShoppingItem item;
+  final bool isLastInSection;
+}
+
 class ShoppingScreen extends ConsumerStatefulWidget {
   const ShoppingScreen({super.key});
 
@@ -52,6 +70,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
   bool _syncing = false;
   DateTime? _selectedFilterDate;
   bool _hideChecked = false;
+  bool _staplesExpanded = true;
 
   @override
   Widget build(BuildContext context) {
@@ -69,8 +88,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
     final weekTotalProtein = weekMeals.fold<double>(
       0,
       (sum, m) =>
-          sum +
-          (m.recipe == null ? 0 : m.effectiveProtein * m.meal.servings),
+          sum + (m.recipe == null ? 0 : m.effectiveProtein * m.meal.servings),
     );
     final weekProteinPerPerson = weekMeals.fold<double>(
       0,
@@ -84,6 +102,11 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
       appBar: AppBar(
         title: Text(bigFont ? 'Mod Magazin Lidl' : 'Listă Lidl'),
         actions: [
+          IconButton(
+            tooltip: 'Prețuri de referință Lidl',
+            icon: const Icon(Icons.payments_outlined),
+            onPressed: () => context.push('/settings/prices'),
+          ),
           IconButton(
             tooltip: bigFont
                 ? 'Dezactivează modul magazin'
@@ -247,7 +270,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                         : 'Lista nu a fost generată încă',
                     subtitle: !hasWeekMeals
                         ? 'Generează mai întâi un plan în tab-ul Plan sau adaugă produse manual cu butonul „+ Produs”.'
-                        : 'Apasă mai jos ca să unim automat toate ingredientele din plan, să scădem ce ai în cămară și să le grupăm pe raioanele Lidl.',
+                        : 'Apasă mai jos ca să unim automat ingredientele din plan, să le rotunjim la pachete Lidl și să scădem ce ai în cămară.',
                     actionLabel:
                         hasWeekMeals ? 'Generează lista Lidl din plan' : null,
                     onAction: hasWeekMeals
@@ -259,19 +282,26 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                   );
                 }
 
-                final visibleItems = _hideChecked
-                    ? allItems.where((i) => !i.isChecked).toList()
-                    : allItems;
+                // Separă lista principală de secțiunea „Probabil ai deja acasă”
+                // Bazele de cămară bifate „am deja” NU intră în lista principală și NU intră în cost!
+                final mainListAll = allItems
+                    .where((i) => !(i.isPantryStaple && i.haveAtHome))
+                    .toList();
+                final staplesAll =
+                    allItems.where((i) => i.isPantryStaple).toList();
+
+                final visibleMain = _hideChecked
+                    ? mainListAll.where((i) => !i.isChecked).toList()
+                    : mainListAll;
 
                 final grouped = <LidlAisle, List<ShoppingItem>>{};
-                for (final item in visibleItems) {
+                for (final item in visibleMain) {
                   final aisle = LidlAisle.fromKey(item.lidlAisle);
                   grouped.putIfAbsent(aisle, () => []).add(item);
                 }
                 final sortedAisles = grouped.keys.toList()
                   ..sort((a, b) => a.order.compareTo(b.order));
 
-                // Aplatizare în rânduri pentru SliverList.builder (randare leneșă)
                 final rows = <_ShoppingListRow>[];
                 for (final aisle in sortedAisles) {
                   final aisleItems = grouped[aisle]!;
@@ -298,26 +328,53 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                   }
                 }
 
-                final checkedCount = allItems.where((i) => i.isChecked).length;
-                final pendingPantryCount = allItems
+                if (staplesAll.isNotEmpty) {
+                  final haveCount =
+                      staplesAll.where((i) => i.haveAtHome).length;
+                  rows.add(
+                    _PantryStaplesHeaderRow(
+                      totalCount: staplesAll.length,
+                      haveAtHomeCount: haveCount,
+                    ),
+                  );
+                  if (_staplesExpanded) {
+                    for (var idx = 0; idx < staplesAll.length; idx++) {
+                      rows.add(
+                        _PantryStapleItemRow(
+                          staplesAll[idx],
+                          isLastInSection: idx == staplesAll.length - 1,
+                        ),
+                      );
+                    }
+                  }
+                }
+
+                final checkedCount =
+                    mainListAll.where((i) => i.isChecked).length;
+                final pendingPantryCount = mainListAll
                     .where((i) => i.isChecked && !i.addedToPantry)
                     .length;
-                final totalEst = allItems.fold<double>(
+                final totalEst = mainListAll.fold<double>(
                   0,
                   (sum, i) => sum + (i.estimatedPrice ?? 0),
                 );
+                final unconfirmedCount = mainListAll
+                    .where((i) => !i.isPriceConfirmed)
+                    .length;
                 final planId = planIdAsync.asData?.value;
 
                 return Column(
                   children: [
                     _ShoppingSummaryCard(
-                      totalItems: allItems.length,
+                      totalItems: mainListAll.length,
                       checkedItems: checkedCount,
                       estimatedTotal: totalEst,
+                      unconfirmedCount: unconfirmedCount,
                       weeklyBudget: weeklyBudget,
                       weekTotalProtein: weekTotalProtein,
                       weekProteinPerPerson: weekProteinPerPerson,
                       onOpenLidlOffers: _openLidlOffers,
+                      onOpenPrices: () => context.push('/settings/prices'),
                     ),
                     Expanded(
                       child: CustomScrollView(
@@ -334,6 +391,36 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                                     remaining: row.remaining,
                                     total: row.total,
                                     bigFont: bigFont,
+                                  );
+                                }
+                                if (row is _PantryStaplesHeaderRow) {
+                                  return _PantryStaplesHeader(
+                                    totalCount: row.totalCount,
+                                    haveAtHomeCount: row.haveAtHomeCount,
+                                    expanded: _staplesExpanded,
+                                    onToggleExpand: () => setState(
+                                      () =>
+                                          _staplesExpanded = !_staplesExpanded,
+                                    ),
+                                  );
+                                }
+                                if (row is _PantryStapleItemRow) {
+                                  final item = row.item;
+                                  return RepaintBoundary(
+                                    child: _PantryStapleTile(
+                                      key: ValueKey('staple_${item.id}'),
+                                      item: item,
+                                      isLastInSection: row.isLastInSection,
+                                      onToggleHaveAtHome: () {
+                                        HapticFeedback.selectionClick();
+                                        ref
+                                            .read(shoppingRepositoryProvider)
+                                            .toggleHaveAtHome(
+                                              item.id,
+                                              item.haveAtHome,
+                                            );
+                                      },
+                                    ),
                                   );
                                 }
                                 final itemRow = row as _ShoppingItemRow;
@@ -434,7 +521,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Lista actualizată pentru $scopeLabel ($count ingrediente din plan, după scăderea cămării).',
+            'Lista actualizată pentru $scopeLabel ($count ingrediente, rotunjite la pachete Lidl).',
           ),
         ),
       );
@@ -590,24 +677,168 @@ class _AisleSectionHeader extends StatelessWidget {
   }
 }
 
+class _PantryStaplesHeader extends StatelessWidget {
+  const _PantryStaplesHeader({
+    required this.totalCount,
+    required this.haveAtHomeCount,
+    required this.expanded,
+    required this.onToggleExpand,
+  });
+
+  final int totalCount;
+  final int haveAtHomeCount;
+  final bool expanded;
+  final VoidCallback onToggleExpand;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onToggleExpand,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+      child: Container(
+        margin: const EdgeInsets.only(top: 18),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
+          borderRadius: expanded
+              ? const BorderRadius.vertical(top: Radius.circular(14))
+              : BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.home_outlined,
+              size: 19,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Probabil ai deja acasă ($haveAtHomeCount/$totalCount)',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    'Condimente, ulei, sosuri — cele bifate „Am deja” nu intră în listă sau cost',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              expanded
+                  ? Icons.expand_less_rounded
+                  : Icons.expand_more_rounded,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PantryStapleTile extends StatelessWidget {
+  const _PantryStapleTile({
+    super.key,
+    required this.item,
+    required this.isLastInSection,
+    required this.onToggleHaveAtHome,
+  });
+
+  final ShoppingItem item;
+  final bool isLastInSection;
+  final VoidCallback onToggleHaveAtHome;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final neededText = (item.neededQuantity != null && item.neededUnit != null)
+        ? 'Necesar în rețete: ${UnitsCatalog.formatQuantity(item.neededQuantity!, item.neededUnit!)}'
+        : null;
+    final buyText = UnitsCatalog.formatQuantity(item.quantity, item.unit);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.cardTheme.color ?? theme.colorScheme.surface,
+        borderRadius: isLastInSection
+            ? const BorderRadius.vertical(bottom: Radius.circular(14))
+            : null,
+        border: Border(
+          left: BorderSide(color: theme.dividerColor.withValues(alpha: 0.16)),
+          right: BorderSide(color: theme.dividerColor.withValues(alpha: 0.16)),
+          bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.16)),
+        ),
+      ),
+      child: CheckboxListTile(
+        dense: true,
+        value: item.haveAtHome,
+        onChanged: (_) => onToggleHaveAtHome(),
+        title: Text(
+          item.name,
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: item.haveAtHome
+                ? theme.colorScheme.onSurfaceVariant
+                : theme.colorScheme.onSurface,
+          ),
+        ),
+        subtitle: Text(
+          item.haveAtHome
+              ? '${neededText != null ? '$neededText • ' : ''}Am deja (exclus din cost)'
+              : '${neededText != null ? '$neededText • ' : ''}Adăugat în listă: $buyText',
+          style: TextStyle(
+            fontSize: 11.5,
+            color: item.haveAtHome
+                ? AppColors.primary
+                : AppColors.secondary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        secondary: Text(
+          item.haveAtHome ? 'Am deja' : buyText,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: item.haveAtHome
+                ? AppColors.primary
+                : theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ShoppingSummaryCard extends StatelessWidget {
   const _ShoppingSummaryCard({
     required this.totalItems,
     required this.checkedItems,
     required this.estimatedTotal,
+    required this.unconfirmedCount,
     required this.weeklyBudget,
     required this.weekTotalProtein,
     required this.weekProteinPerPerson,
     required this.onOpenLidlOffers,
+    required this.onOpenPrices,
   });
 
   final int totalItems;
   final int checkedItems;
   final double estimatedTotal;
+  final int unconfirmedCount;
   final double? weeklyBudget;
   final double weekTotalProtein;
   final double weekProteinPerPerson;
   final VoidCallback onOpenLidlOffers;
+  final VoidCallback onOpenPrices;
 
   @override
   Widget build(BuildContext context) {
@@ -642,7 +873,7 @@ class _ShoppingSummaryCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '$checkedItems / $totalItems produse bifate',
+                          '$checkedItems / $totalItems produse de cumpărat',
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w800,
                           ),
@@ -650,8 +881,9 @@ class _ShoppingSummaryCard extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           estimatedTotal > 0
-                              ? 'Coș estimat: ${estimatedTotal.toStringAsFixed(2)} lei'
+                              ? 'Total pachete: ${unconfirmedCount > 0 ? '~' : ''}${estimatedTotal.toStringAsFixed(2)} lei'
                                   '${weeklyBudget != null ? ' / ${weeklyBudget!.round()} lei' : ''}'
+                                  ' (${(estimatedTotal / 7).toStringAsFixed(1)} lei/zi)'
                               : 'Atinge creionul pe un produs pt. a introduce prețul',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: estimatedTotal > 0
@@ -676,7 +908,7 @@ class _ShoppingSummaryCard extends StatelessWidget {
                     ),
                     icon: const Icon(Icons.local_offer_outlined, size: 16),
                     label: const Text(
-                      'Oferte Lidl',
+                      'Oferte',
                       style: TextStyle(fontSize: 12.5),
                     ),
                   ),
@@ -694,12 +926,48 @@ class _ShoppingSummaryCard extends StatelessWidget {
                   ),
                 ),
               ],
-              if (weekProteinPerPerson > 0) ...[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (unconfirmedCount > 0)
+                    InkWell(
+                      onTap: onOpenPrices,
+                      borderRadius: BorderRadius.circular(8),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppColors.warning.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.edit_note_rounded,
+                                size: 14,
+                                color: AppColors.warning,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '$unconfirmedCount prețuri estimate (neconfirmate)',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.warning,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (weekProteinPerPerson > 0)
                     DecoratedBox(
                       decoration: BoxDecoration(
                         color: AppColors.primary.withValues(alpha: 0.12),
@@ -711,7 +979,7 @@ class _ShoppingSummaryCard extends StatelessWidget {
                           vertical: 4,
                         ),
                         child: Text(
-                          'Proteine săpt.: ${weekProteinPerPerson.round()}g/pers. (total ${weekTotalProtein.round()}g)',
+                          'Proteine săpt.: ${weekProteinPerPerson.round()}g/pers.',
                           style: const TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
@@ -720,30 +988,29 @@ class _ShoppingSummaryCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (costPer100gProtein != null)
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: AppColors.secondary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(8),
+                  if (costPer100gProtein != null)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.secondary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          child: Text(
-                            'Cost / 100g proteine: ~${costPer100gProtein.toStringAsFixed(2)} lei',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.secondary,
-                            ),
+                        child: Text(
+                          'Cost / 100g prot.: ~${costPer100gProtein.toStringAsFixed(2)} lei',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.secondary,
                           ),
                         ),
                       ),
-                  ],
-                ),
-              ],
+                    ),
+                ],
+              ),
             ],
           ),
         ),
@@ -768,10 +1035,27 @@ class _ShoppingItemTile extends StatelessWidget {
   final VoidCallback onToggle;
   final VoidCallback onEdit;
 
+  String? _buildNeedVsBuyLine() {
+    if (item.neededQuantity == null || item.neededUnit == null) {
+      return item.packDescription;
+    }
+    final differs = (item.quantity - item.neededQuantity!).abs() > 0.01 ||
+        item.unit != item.neededUnit;
+    if (!differs && item.packDescription == null) return null;
+    final neededStr =
+        UnitsCatalog.formatQuantity(item.neededQuantity!, item.neededUnit!);
+    final buyStr = UnitsCatalog.formatQuantity(item.quantity, item.unit);
+    if (item.packDescription != null && item.packDescription!.isNotEmpty) {
+      return 'Ai nevoie de $neededStr, cumperi $buyStr (${item.packDescription})';
+    }
+    return 'Ai nevoie de $neededStr, cumperi $buyStr';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final qtyText = UnitsCatalog.formatQuantity(item.quantity, item.unit);
+    final needVsBuy = _buildNeedVsBuyLine();
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -791,7 +1075,7 @@ class _ShoppingItemTile extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: 10,
-            vertical: bigFont ? 12 : 6,
+            vertical: bigFont ? 12 : 7,
           ),
           child: Row(
             children: [
@@ -822,19 +1106,57 @@ class _ShoppingItemTile extends StatelessWidget {
                             : null,
                       ),
                     ),
-                    if (item.estimatedPrice != null || item.addedToPantry)
+                    if (needVsBuy != null)
                       Text(
-                        [
-                          if (item.estimatedPrice != null)
-                            '~${item.estimatedPrice!.toStringAsFixed(2)} lei',
-                          if (item.addedToPantry) 'În cămară ✓',
-                        ].join(' • '),
+                        needVsBuy,
                         style: TextStyle(
-                          fontSize: bigFont ? 14 : 12,
-                          color: item.addedToPantry
-                              ? AppColors.success
-                              : theme.colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
+                          fontSize: bigFont ? 13.5 : 11.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    if (item.estimatedPrice != null || item.addedToPantry)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Wrap(
+                          spacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (item.estimatedPrice != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: (item.isPriceConfirmed
+                                          ? AppColors.primary
+                                          : AppColors.warning)
+                                      .withValues(alpha: 0.13),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  item.isPriceConfirmed
+                                      ? '${item.estimatedPrice!.toStringAsFixed(2)} lei • confirmat'
+                                      : '~${item.estimatedPrice!.toStringAsFixed(2)} lei • preț estimat',
+                                  style: TextStyle(
+                                    fontSize: bigFont ? 13 : 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: item.isPriceConfirmed
+                                        ? AppColors.primary
+                                        : AppColors.warning,
+                                  ),
+                                ),
+                              ),
+                            if (item.addedToPantry)
+                              Text(
+                                'În cămară ✓',
+                                style: TextStyle(
+                                  fontSize: bigFont ? 13 : 11.5,
+                                  color: AppColors.success,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                   ],

@@ -25,7 +25,7 @@ class BackupRestoreSummary {
 /// Export / import complet al datelor locale ca fișier JSON (fără cloud obligatoriu).
 /// Pe iOS, FilePicker & Share sheet suportă nativ salvarea și restaurarea din iCloud Drive / Fișiere.
 class BackupService {
-  static const int currentBackupVersion = 2;
+  static const int currentBackupVersion = 3;
 
   /// Exportă întreaga bază de date locală într-un string JSON formatat.
   static Future<String> exportToJsonString(AppDatabase db) async {
@@ -73,7 +73,11 @@ class BackupService {
 
     final prefsMap = decoded['preferences'] as Map<String, dynamic>?;
     final ingredientsList = (decoded['ingredients'] as List<dynamic>? ?? const [])
-        .map((e) => Ingredient.fromJson(e as Map<String, dynamic>))
+        .map((e) {
+          final m = Map<String, dynamic>.from(e as Map<String, dynamic>);
+          m.putIfAbsent('isUserPrice', () => m['estimatedPrice'] != null);
+          return Ingredient.fromJson(m);
+        })
         .toList();
     final recipesList = (decoded['recipes'] as List<dynamic>? ?? const [])
         .map((e) => Recipe.fromJson(e as Map<String, dynamic>))
@@ -90,7 +94,16 @@ class BackupService {
         .toList();
     final shoppingList =
         (decoded['shoppingItems'] as List<dynamic>? ?? const [])
-            .map((e) => ShoppingItem.fromJson(e as Map<String, dynamic>))
+            .map((e) {
+              final m = Map<String, dynamic>.from(e as Map<String, dynamic>);
+              m.putIfAbsent('isPantryStaple', () => false);
+              m.putIfAbsent('haveAtHome', () => false);
+              m.putIfAbsent(
+                'isPriceConfirmed',
+                () => m['estimatedPrice'] != null,
+              );
+              return ShoppingItem.fromJson(m);
+            })
             .toList();
     final pantryList = (decoded['pantryItems'] as List<dynamic>? ?? const [])
         .map((e) => PantryItem.fromJson(e as Map<String, dynamic>))

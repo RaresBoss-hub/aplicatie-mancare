@@ -339,7 +339,11 @@ class _PantryScreenState extends ConsumerState<PantryScreen>
                               .map(
                                 (u) => DropdownMenuItem(
                                   value: u.key,
-                                  child: Text('${u.label} (${u.shortLabel})'),
+                                  child: Text(
+                                  u.label == u.shortLabel
+                                      ? u.label
+                                      : '${u.label} (${u.shortLabel})',
+                                ),
                                 ),
                               )
                               .toList(),

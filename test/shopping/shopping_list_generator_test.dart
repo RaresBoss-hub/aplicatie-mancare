@@ -121,11 +121,15 @@ void main() {
     expect(aisleOrders, orderedEquals([...aisleOrders]..sort()));
 
     final ceapa = list.firstWhere((e) => e.name == 'Ceapă');
-    expect(ceapa.quantity, 800); // 200g (r1) + 600g (r2 x2)
-    expect(ceapa.unit, 'g');
+    expect(ceapa.neededQuantity, 800); // 200g (r1) + 600g (r2 x2)
+    expect(ceapa.neededUnit, 'g');
+    expect(ceapa.quantity, closeTo(1.0, 0.01)); // rotunjit la 250g -> 1 kg
+    expect(ceapa.unit, 'kg');
 
     final cartofi = list.firstWhere((e) => e.name == 'Cartofi');
-    expect(cartofi.quantity, closeTo(1.7, 0.01)); // 700g + 1000g = 1.7 kg
+    expect(cartofi.neededQuantity, closeTo(1.7, 0.01)); // 700g + 1000g = 1.7 kg
+    expect(cartofi.neededUnit, 'kg');
+    expect(cartofi.quantity, closeTo(2.0, 0.01)); // rotunjit la 500g -> 2 kg
     expect(cartofi.unit, 'kg');
 
     final lapte = list.firstWhere((e) => e.name == 'Lapte');
@@ -143,7 +147,8 @@ void main() {
       filterDate: monday,
     );
     expect(mondayOnly.any((e) => e.name == 'Lapte'), isFalse);
-    expect(mondayOnly.firstWhere((e) => e.name == 'Ceapă').quantity, 200);
+    expect(mondayOnly.firstWhere((e) => e.name == 'Ceapă').neededQuantity, 200);
+    expect(mondayOnly.firstWhere((e) => e.name == 'Ceapă').quantity, 250);
   });
 
   test('subtracts pantry items accurately (partial & full removal)', () async {
@@ -212,10 +217,12 @@ void main() {
 
     // Orezul e acoperit 100% (1 kg >= 300 g) -> dispare din listă
     expect(list.any((e) => e.name == 'Orez basmati'), isFalse);
-    // Ceapa scade de la 500g la 300g
+    // Ceapa scade de la 500g la 300g necesar (rotunjit la 500g de cumpărat)
     final ceapa = list.single;
     expect(ceapa.name, 'Ceapă');
-    expect(ceapa.quantity, 300);
+    expect(ceapa.neededQuantity, 300);
+    expect(ceapa.neededUnit, 'g');
+    expect(ceapa.quantity, 500);
     expect(ceapa.unit, 'g');
   });
 

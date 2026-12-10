@@ -3,6 +3,7 @@ import 'package:masamea/core/database/app_database.dart';
 import 'package:masamea/core/database/database_provider.dart';
 import 'package:masamea/features/recipes/data/recipe_repository.dart';
 import 'package:masamea/features/recipes/domain/recipe_filter.dart';
+import 'package:masamea/features/shopping/domain/cost_calculator.dart';
 
 final recipeRepositoryProvider = Provider<RecipeRepository>((ref) {
   return RecipeRepository(ref.watch(appDatabaseProvider));
@@ -16,6 +17,10 @@ final allRecipesStreamProvider = StreamProvider<List<Recipe>>((ref) {
 final recipeSummariesStreamProvider =
     StreamProvider<List<RecipeSummary>>((ref) {
   return ref.watch(appDatabaseProvider).watchRecipeSummaries();
+});
+
+final allIngredientsStreamProvider = StreamProvider<List<Ingredient>>((ref) {
+  return ref.watch(appDatabaseProvider).watchAllIngredients();
 });
 
 final recipeByIdStreamProvider =
@@ -33,6 +38,29 @@ final normalizedRecipeIngredientsProvider =
   return ref
       .watch(recipeRepositoryProvider)
       .getAllRecipeIngredientNamesNormalized();
+});
+
+/// Cost calculat per rețetă (pe porție & per 100g proteine) — reactiv la editările de preț!
+final recipeCostsMapProvider =
+    FutureProvider<Map<String, RecipeCostBreakdown>>((ref) async {
+  // Reactiv la modificări pe ingrediente (prețuri editate de utilizator) și rețete
+  final summaries = ref.watch(recipeSummariesStreamProvider).asData?.value ??
+      const <RecipeSummary>[];
+  ref.watch(allIngredientsStreamProvider);
+  if (summaries.isEmpty) return const {};
+
+  final db = ref.watch(appDatabaseProvider);
+  final grouped = await db.getAllRecipeIngredientsGrouped();
+  final map = <String, RecipeCostBreakdown>{};
+  for (final r in summaries) {
+    final ings = grouped[r.id] ?? const [];
+    map[r.id] = CostCalculator.estimateRecipeCost(
+      defaultServings: r.defaultServings,
+      proteinPerServing: r.proteinPerServing,
+      ingredients: ings,
+    );
+  }
+  return map;
 });
 
 class RecipeFilterNotifier extends Notifier<RecipeFilterState> {
@@ -57,8 +85,9 @@ final filteredRecipeSummariesProvider =
     Provider<AsyncValue<List<RecipeSummary>>>((ref) {
   final summariesAsync = ref.watch(recipeSummariesStreamProvider);
   final filter = ref.watch(recipeFilterProvider);
+  final costsMap = ref.watch(recipeCostsMapProvider).asData?.value ??
+      const <String, RecipeCostBreakdown>{};
 
-  // Încarcă indexul de ingrediente doar când utilizatorul caută efectiv text sau ingredient.
   final needsIngredientIndex =
       filter.query.trim().isNotEmpty || filter.ingredientQuery.trim().isNotEmpty;
   final ingMap = needsIngredientIndex
@@ -71,6 +100,7 @@ final filteredRecipeSummariesProvider =
       recipes: list,
       filter: filter,
       normalizedIngredientsByRecipe: ingMap,
+      costsByRecipe: costsMap,
     ),
   );
 });

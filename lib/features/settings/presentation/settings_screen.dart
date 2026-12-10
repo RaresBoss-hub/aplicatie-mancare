@@ -13,6 +13,7 @@ import 'package:masamea/core/services/notification_service.dart';
 import 'package:masamea/core/services/today_meal_widget_service.dart';
 import 'package:masamea/features/planner/domain/date_utils.dart';
 import 'package:masamea/features/profile/domain/nutrition_calculator.dart';
+import 'package:masamea/features/recipes/providers/recipes_providers.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -133,6 +134,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => context.push('/planner/history'),
+                    ),
+                    const Divider(height: 1),
+                    Builder(
+                      builder: (_) {
+                        final allIngs =
+                            ref.watch(allIngredientsStreamProvider).asData?.value ??
+                                const [];
+                        final confirmed =
+                            allIngs.where((i) => i.isUserPrice).length;
+                        final unconfirmed = allIngs.length - confirmed;
+                        return ListTile(
+                          leading: const Icon(Icons.payments_outlined),
+                          title: const Text('Prețuri de referință Lidl'),
+                          subtitle: Text(
+                            allIngs.isEmpty
+                                ? 'Tabel editabil de prețuri pentru buget'
+                                : '$confirmed confirmate • $unconfirmed estimate (neconfirmate)',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => context.push('/settings/prices'),
+                        );
+                      },
                     ),
                   ],
                 ),

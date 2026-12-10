@@ -115,8 +115,20 @@ class PlannerRepository {
   }
 
   /// Generează și salvează planul săptămânal păstrând mesele blocate (`isLocked`)
-  /// și salvând `servingsScale` pentru încadrarea zilnică în țintele de calorii/proteine.
+  /// și întorcând numărul de mese generate (compatibilitate cu apelurile existente).
   Future<int> generateAndSaveWeek({
+    required DateTime weekStart,
+    PlanGenerationOptions options = const PlanGenerationOptions(),
+  }) async {
+    final report = await generateAndSaveWeekWithReport(
+      weekStart: weekStart,
+      options: options,
+    );
+    return report.slots.length;
+  }
+
+  /// Generează și salvează planul săptămânal și întoarce raportul complet de buget & cost.
+  Future<PlanGenerationResult> generateAndSaveWeekWithReport({
     required DateTime weekStart,
     PlanGenerationOptions options = const PlanGenerationOptions(),
   }) async {
@@ -125,20 +137,23 @@ class PlannerRepository {
     final allRecipes = await _db.getAllRecipes();
     final ingsByRecipe =
         await _db.getIngredientsForRecipes(allRecipes.map((r) => r.id));
+    final pantry = await _db.select(_db.pantryItems).get();
 
     final existingMeals = await (_db.select(_db.plannedMeals)
           ..where((m) => m.mealPlanId.equals(plan.id)))
         .get();
     final lockedMeals = existingMeals.where((m) => m.isLocked).toList();
 
-    final generated = MealPlanGenerator.generateWeek(
+    final report = MealPlanGenerator.generateWeekWithReport(
       weekStart: plan.weekStartDate,
       allRecipes: allRecipes,
       ingredientsByRecipe: ingsByRecipe,
       prefs: prefs,
       lockedMeals: lockedMeals,
+      pantryItems: pantry,
       options: options,
     );
+    final generated = report.slots;
 
     final idsByIndex = <int, String>{};
     for (var i = 0; i < generated.length; i++) {
@@ -179,7 +194,7 @@ class PlannerRepository {
       });
     });
 
-    return generated.length;
+    return report;
   }
 
   /// Feedback „Mai multe ca aceasta”: crește scorul acestei categorii/surse proteice la generările viitoare.

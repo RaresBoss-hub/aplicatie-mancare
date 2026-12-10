@@ -11,6 +11,7 @@ import 'package:masamea/core/widgets/empty_state_view.dart';
 import 'package:masamea/core/widgets/recipe_category_visual.dart';
 import 'package:masamea/features/recipes/domain/recipe_filter.dart';
 import 'package:masamea/features/recipes/providers/recipes_providers.dart';
+import 'package:masamea/features/shopping/domain/cost_calculator.dart';
 
 class RecipesScreen extends ConsumerStatefulWidget {
   const RecipesScreen({super.key});
@@ -63,6 +64,8 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
   Widget build(BuildContext context) {
     final filter = ref.watch(recipeFilterProvider);
     final recipesAsync = ref.watch(filteredRecipeSummariesProvider);
+    final costsMap = ref.watch(recipeCostsMapProvider).asData?.value ??
+        const <String, RecipeCostBreakdown>{};
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -152,6 +155,25 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    avatar: Icon(
+                      Icons.savings_outlined,
+                      size: 16,
+                      color: filter.onlyBudgetFriendly ? AppColors.primary : null,
+                    ),
+                    label: const Text('Ieftine'),
+                    selected: filter.onlyBudgetFriendly,
+                    onSelected: (v) {
+                      HapticFeedback.selectionClick();
+                      setState(() => _visibleCount = _pageSize);
+                      ref
+                          .read(recipeFilterProvider.notifier)
+                          .update((s) => s.copyWith(onlyBudgetFriendly: v));
+                    },
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: FilterChip(
@@ -306,6 +328,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                         padding: const EdgeInsets.only(bottom: 12),
                         child: _RecipeCard(
                           recipe: recipe,
+                          cost: costsMap[recipe.id],
                           onTap: () => context.push('/recipes/${recipe.id}'),
                           onToggleFav: () {
                             HapticFeedback.lightImpact();
@@ -388,11 +411,13 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
 class _RecipeCard extends StatelessWidget {
   const _RecipeCard({
     required this.recipe,
+    required this.cost,
     required this.onTap,
     required this.onToggleFav,
   });
 
   final RecipeSummary recipe;
+  final RecipeCostBreakdown? cost;
   final VoidCallback onTap;
   final VoidCallback onToggleFav;
 
@@ -553,14 +578,19 @@ class _RecipeCard extends StatelessWidget {
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      Text(
-                        '${recipe.kcalPerServing} kcal • P ${recipe.proteinPerServing.round()}g (${recipe.proteinPer100Kcal.toStringAsFixed(1)}g/100)',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.primary,
-                          fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: Text(
+                          '${recipe.kcalPerServing} kcal • P ${recipe.proteinPerServing.round()}g'
+                          '${cost != null && cost!.costPerServing > 0 ? ' • ${cost!.hasUnconfirmedPrices ? '~' : ''}${cost!.costPerServing.toStringAsFixed(2)} lei/porție' : ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       Text(
                         '${diff.label} • ${recipe.defaultServings} porții',
                         style: theme.textTheme.labelSmall?.copyWith(
@@ -769,6 +799,13 @@ class _RecipeFilterSheetState extends ConsumerState<_RecipeFilterSheet> {
               }).toList(),
             ),
             const SizedBox(height: 20),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Doar rețete ieftine (≤ 9 lei/porție)'),
+              value: filter.onlyBudgetFriendly,
+              onChanged: (v) =>
+                  notifier.update((s) => s.copyWith(onlyBudgetFriendly: v)),
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Doar favorite'),

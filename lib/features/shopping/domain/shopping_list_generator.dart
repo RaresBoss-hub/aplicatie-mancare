@@ -4,6 +4,8 @@ import 'package:masamea/core/database/app_database.dart';
 import 'package:masamea/core/utils/string_utils.dart';
 import 'package:masamea/features/planner/data/planner_repository.dart';
 import 'package:masamea/features/planner/domain/date_utils.dart';
+import 'package:masamea/features/shopping/domain/cost_calculator.dart';
+import 'package:masamea/features/shopping/domain/package_rounder.dart';
 
 class AggregatedShoppingEntry {
   const AggregatedShoppingEntry({
@@ -12,33 +14,65 @@ class AggregatedShoppingEntry {
     required this.quantity,
     required this.unit,
     required this.lidlAisle,
+    required this.neededQuantity,
+    required this.neededUnit,
+    this.packDescription,
+    this.isPantryStaple = false,
+    this.haveAtHome = false,
     this.estimatedPrice,
+    this.isPriceConfirmed = false,
     this.forDate,
   });
 
   final String? ingredientId;
   final String name;
+
+  /// Cantitatea rotunjită de cumpărat (la pachet/bucată reală din Lidl).
   final double quantity;
   final String unit;
+
+  /// Cantitatea exactă necesară din rețete (după scăderea cămării).
+  final double neededQuantity;
+  final String neededUnit;
+
+  /// Detaliu pachet (ex. „2 cofraje × 10”, „1 cutie × 500 ml”).
+  final String? packDescription;
+
   final String lidlAisle;
+
+  /// True pentru condimente, uleiuri, sare, piper, muștar, sos de soia etc.
+  final bool isPantryStaple;
+
+  /// True când utilizatorul are deja produsul de bază acasă (nu intră în cost sau lista principală).
+  final bool haveAtHome;
+
+  /// Costul pe pachet(e) întregi de cumpărat.
   final double? estimatedPrice;
+
+  /// True doar dacă prețul provine din preț introdus/confirmat de utilizator.
+  final bool isPriceConfirmed;
+
   final DateTime? forDate;
+
+  bool get countsInMainList => !(isPantryStaple && haveAtHome);
 }
 
 class ShoppingListGenerator {
   /// Generează lista agregată de cumpărături din [meals]:
-  /// - Scalează cantitățile după `meal.servings / recipe.defaultServings`.
-  /// - Ignoră mesele `isLeftover` (ingredientele sunt deja incluse în masa sursă)
-  ///   și mesele fără rețetă („Masă în oraș / fără gătit”).
-  /// - Opțional filtrează doar mesele dintr-o anumită zi ([filterDate]).
+  /// - Scalează cantitățile după `(meal.servings * meal.servingsScale) / recipe.defaultServings`.
+  /// - Ignoră mesele `isLeftover` și mesele fără rețetă.
   /// - Unește ingredientele identice și convertește unitățile compatibile (g↔kg, ml↔l, lgț↔lg).
   /// - Scade cantitățile deja existente în [pantryItems].
+  /// - Rotunjește fiecare produs la pachetul real din Lidl (ouă la 6/10/12/20, carne la 100g,
+  ///   legume/fructe la bucăți întregi, condimente/ulei la 1 borcan/sticlă) păstrând și cantitatea necesară.
+  /// - Calculează costul pe pachete întregi (preț confirmat de utilizator cu prioritate, altfel orientativ).
   /// - Ordonează rezultatul exact după ordinea celor 12 raioane Lidl.
   static List<AggregatedShoppingEntry> generate({
     required List<PlannedMealWithRecipe> meals,
     required Map<String, List<RecipeIngredientWithDetails>> ingredientsByRecipe,
     required List<PantryItem> pantryItems,
     DateTime? filterDate,
+    bool defaultStaplesHaveAtHome = true,
   }) {
     final buckets = <String, _IngredientBucket>{};
 
@@ -74,6 +108,7 @@ class ShoppingListGenerator {
             estimatedPrice: ing.estimatedPrice,
             priceReferenceQty: ing.priceReferenceQty,
             priceReferenceUnit: ing.priceReferenceUnit,
+            isUserPrice: ing.isUserPrice,
           );
         } else {
           final summed = UnitsCatalog.addQuantities(
@@ -86,7 +121,6 @@ class ShoppingListGenerator {
             existing.quantity = summed.quantity;
             existing.unit = summed.unit;
           } else {
-            // Fallback cu cheie distinctă pe unitate dacă dimensiunile diferă
             final altKey = '${ing.normalizedName}::${unit.key}';
             final alt = buckets[altKey];
             if (alt == null) {
@@ -100,6 +134,7 @@ class ShoppingListGenerator {
                 estimatedPrice: ing.estimatedPrice,
                 priceReferenceQty: ing.priceReferenceQty,
                 priceReferenceUnit: ing.priceReferenceUnit,
+                isUserPrice: ing.isUserPrice,
               );
             } else {
               alt.quantity += scaledQty;
@@ -142,7 +177,6 @@ class ShoppingListGenerator {
         );
         if (sub == null) continue;
 
-        // Consumă din pool-ul de cămară doar cât am folosit efectiv
         final usedFromPantry = UnitsCatalog.convert(
           remainingQty,
           remainingUnit,
@@ -158,9 +192,9 @@ class ShoppingListGenerator {
 
       if (remainingQty <= 0.001) continue;
 
-      // Normalizează frumos cantitatea finală (ex. 1200 g -> 1.2 kg)
+      // Normalizează cantitatea necesară (ex. 1200 g -> 1.2 kg)
       final u = UnitsCatalog.resolve(remainingUnit);
-      final normalized = (u.dimension == UnitDimension.mass ||
+      final normalizedNeeded = (u.dimension == UnitDimension.mass ||
               u.dimension == UnitDimension.volume)
           ? UnitsCatalog.normalizeDisplay(
               remainingQty * u.toBaseFactor,
@@ -169,20 +203,40 @@ class ShoppingListGenerator {
             )
           : (quantity: _round2(remainingQty), unit: u.key);
 
-      final price = _estimatePrice(
-        bucket: bucket,
-        qty: normalized.quantity,
-        unit: normalized.unit,
+      // Rotunjește la pachetul real din Lidl
+      final rounded = PackageRounder.round(
+        name: bucket.name,
+        neededQty: normalizedNeeded.quantity,
+        neededUnit: normalizedNeeded.unit,
+        lidlAisle: bucket.lidlAisle,
+      );
+
+      // Calculează prețul pe pachete întregi (rotunjite!)
+      final resolvedPrice = CostCalculator.resolvePackagePrice(
+        name: bucket.name,
+        qty: rounded.buyQty,
+        unit: rounded.buyUnit,
+        lidlAisle: bucket.lidlAisle,
+        dbEstimatedPrice: bucket.estimatedPrice,
+        dbRefQty: bucket.priceReferenceQty,
+        dbRefUnit: bucket.priceReferenceUnit,
+        dbIsUserPrice: bucket.isUserPrice,
       );
 
       results.add(
         AggregatedShoppingEntry(
           ingredientId: bucket.ingredientId,
           name: bucket.name,
-          quantity: normalized.quantity,
-          unit: normalized.unit,
+          quantity: rounded.buyQty,
+          unit: rounded.buyUnit,
+          neededQuantity: rounded.neededQty,
+          neededUnit: rounded.neededUnit,
+          packDescription: rounded.packDescription,
           lidlAisle: bucket.lidlAisle,
-          estimatedPrice: price,
+          isPantryStaple: rounded.isPantryStaple,
+          haveAtHome: rounded.isPantryStaple && defaultStaplesHaveAtHome,
+          estimatedPrice: resolvedPrice?.priceRon,
+          isPriceConfirmed: resolvedPrice?.isConfirmed ?? false,
           forDate: filterDate != null ? dateOnly(filterDate) : null,
         ),
       );
@@ -200,26 +254,14 @@ class ShoppingListGenerator {
     return results;
   }
 
-  static double? _estimatePrice({
-    required _IngredientBucket bucket,
-    required double qty,
-    required String unit,
-  }) {
-    final basePrice = bucket.estimatedPrice;
-    if (basePrice == null || basePrice <= 0) return null;
-    if (bucket.priceReferenceQty != null &&
-        bucket.priceReferenceQty! > 0 &&
-        bucket.priceReferenceUnit != null) {
-      final converted = UnitsCatalog.convert(
-        qty,
-        unit,
-        bucket.priceReferenceUnit!,
-      );
-      if (converted != null) {
-        return _round2(basePrice * (converted / bucket.priceReferenceQty!));
-      }
+  /// Costul total al listei (pachete întregi), excluzând bazele de cămară bifate „am deja”.
+  static double computeMainListCost(List<AggregatedShoppingEntry> entries) {
+    var sum = 0.0;
+    for (final e in entries) {
+      if (!e.countsInMainList) continue;
+      sum += e.estimatedPrice ?? 0.0;
     }
-    return _round2(basePrice);
+    return _round2(sum);
   }
 
   static String _dimensionGroupKey(MeasurementUnit unit) {
@@ -242,6 +284,7 @@ class _IngredientBucket {
     this.estimatedPrice,
     this.priceReferenceQty,
     this.priceReferenceUnit,
+    this.isUserPrice = false,
   });
 
   final String ingredientId;
@@ -253,6 +296,7 @@ class _IngredientBucket {
   final double? estimatedPrice;
   final double? priceReferenceQty;
   final String? priceReferenceUnit;
+  final bool isUserPrice;
 }
 
 class _PantryAvailable {

@@ -1,8 +1,11 @@
 import 'package:masamea/core/database/app_database.dart';
 import 'package:masamea/core/utils/string_utils.dart';
+import 'package:masamea/features/shopping/domain/cost_calculator.dart';
 
 enum RecipeSortOption {
   alphabetical('Alfabetic (A–Z)'),
+  cheapestPerServing('Cele mai ieftine (lei/porție)'),
+  cheapestPer100gProtein('Cel mai bun preț / 100g proteine'),
   highestProtein('Cele mai multe proteine'),
   highestProteinDensity('g proteine / 100 kcal'),
   quickest('Cel mai rapid'),
@@ -25,6 +28,7 @@ class RecipeFilterState {
     this.ingredientQuery = '',
     this.onlyFavorites = false,
     this.onlyCustom = false,
+    this.onlyBudgetFriendly = false,
     this.hideBlocked = true,
     this.sortBy = RecipeSortOption.alphabetical,
   });
@@ -38,6 +42,7 @@ class RecipeFilterState {
   final String ingredientQuery;
   final bool onlyFavorites;
   final bool onlyCustom;
+  final bool onlyBudgetFriendly;
   final bool hideBlocked;
   final RecipeSortOption sortBy;
 
@@ -51,6 +56,7 @@ class RecipeFilterState {
     if (ingredientQuery.trim().isNotEmpty) count++;
     if (onlyFavorites) count++;
     if (onlyCustom) count++;
+    if (onlyBudgetFriendly) count++;
     return count;
   }
 
@@ -64,6 +70,7 @@ class RecipeFilterState {
     String? ingredientQuery,
     bool? onlyFavorites,
     bool? onlyCustom,
+    bool? onlyBudgetFriendly,
     bool? hideBlocked,
     RecipeSortOption? sortBy,
   }) {
@@ -78,17 +85,22 @@ class RecipeFilterState {
       ingredientQuery: ingredientQuery ?? this.ingredientQuery,
       onlyFavorites: onlyFavorites ?? this.onlyFavorites,
       onlyCustom: onlyCustom ?? this.onlyCustom,
+      onlyBudgetFriendly: onlyBudgetFriendly ?? this.onlyBudgetFriendly,
       hideBlocked: hideBlocked ?? this.hideBlocked,
       sortBy: sortBy ?? this.sortBy,
     );
   }
 }
 
+/// Prag implicit pentru filtrul „Ieftine” (lei/porție).
+const double kBudgetFriendlyMaxCostPerServing = 9.0;
+
 /// Filtrare ușoară peste `RecipeSummary` (folosită în biblioteca de rețete pentru performanță).
 List<RecipeSummary> applyRecipeSummaryFilters({
   required List<RecipeSummary> recipes,
   required RecipeFilterState filter,
   required Map<String, List<String>> normalizedIngredientsByRecipe,
+  Map<String, RecipeCostBreakdown> costsByRecipe = const {},
 }) {
   final normQuery = normalizeRo(filter.query);
   final normIngQuery = normalizeRo(filter.ingredientQuery);
@@ -97,6 +109,12 @@ List<RecipeSummary> applyRecipeSummaryFilters({
     if (filter.hideBlocked && r.isBlocked) return false;
     if (filter.onlyFavorites && !r.isFavorite) return false;
     if (filter.onlyCustom && !r.isCustom) return false;
+    if (filter.onlyBudgetFriendly) {
+      final cost = costsByRecipe[r.id]?.costPerServing;
+      if (cost == null || cost <= 0 || cost > kBudgetFriendlyMaxCostPerServing) {
+        return false;
+      }
+    }
 
     if (filter.dietKey != null && !r.dietTags.contains(filter.dietKey)) {
       return false;
@@ -142,6 +160,16 @@ List<RecipeSummary> applyRecipeSummaryFilters({
     switch (filter.sortBy) {
       case RecipeSortOption.alphabetical:
         return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      case RecipeSortOption.cheapestPerServing:
+        final ca = costsByRecipe[a.id]?.costPerServing ?? 9999.0;
+        final cb = costsByRecipe[b.id]?.costPerServing ?? 9999.0;
+        final cmp = ca.compareTo(cb);
+        return cmp != 0 ? cmp : a.title.compareTo(b.title);
+      case RecipeSortOption.cheapestPer100gProtein:
+        final ca = costsByRecipe[a.id]?.costPer100gProtein ?? 9999.0;
+        final cb = costsByRecipe[b.id]?.costPer100gProtein ?? 9999.0;
+        final cmp = ca.compareTo(cb);
+        return cmp != 0 ? cmp : a.title.compareTo(b.title);
       case RecipeSortOption.highestProtein:
         final cmp = b.proteinPerServing.compareTo(a.proteinPerServing);
         return cmp != 0 ? cmp : a.title.compareTo(b.title);
@@ -172,6 +200,7 @@ List<Recipe> applyRecipeFilters({
   required List<Recipe> recipes,
   required RecipeFilterState filter,
   required Map<String, List<String>> normalizedIngredientsByRecipe,
+  Map<String, RecipeCostBreakdown> costsByRecipe = const {},
 }) {
   final normQuery = normalizeRo(filter.query);
   final normIngQuery = normalizeRo(filter.ingredientQuery);
@@ -180,6 +209,12 @@ List<Recipe> applyRecipeFilters({
     if (filter.hideBlocked && r.isBlocked) return false;
     if (filter.onlyFavorites && !r.isFavorite) return false;
     if (filter.onlyCustom && !r.isCustom) return false;
+    if (filter.onlyBudgetFriendly) {
+      final cost = costsByRecipe[r.id]?.costPerServing;
+      if (cost == null || cost <= 0 || cost > kBudgetFriendlyMaxCostPerServing) {
+        return false;
+      }
+    }
 
     if (filter.dietKey != null && !r.dietTags.contains(filter.dietKey)) {
       return false;
@@ -226,6 +261,16 @@ List<Recipe> applyRecipeFilters({
     switch (filter.sortBy) {
       case RecipeSortOption.alphabetical:
         return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      case RecipeSortOption.cheapestPerServing:
+        final ca = costsByRecipe[a.id]?.costPerServing ?? 9999.0;
+        final cb = costsByRecipe[b.id]?.costPerServing ?? 9999.0;
+        final cmp = ca.compareTo(cb);
+        return cmp != 0 ? cmp : a.title.compareTo(b.title);
+      case RecipeSortOption.cheapestPer100gProtein:
+        final ca = costsByRecipe[a.id]?.costPer100gProtein ?? 9999.0;
+        final cb = costsByRecipe[b.id]?.costPer100gProtein ?? 9999.0;
+        final cmp = ca.compareTo(cb);
+        return cmp != 0 ? cmp : a.title.compareTo(b.title);
       case RecipeSortOption.highestProtein:
         final cmp = b.proteinPerServing.compareTo(a.proteinPerServing);
         return cmp != 0 ? cmp : a.title.compareTo(b.title);

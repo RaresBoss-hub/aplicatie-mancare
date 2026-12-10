@@ -319,6 +319,42 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, Recipe> {
     requiredDuringInsert: false,
     defaultValue: currentDateAndTime,
   );
+  static const VerificationMeta _fitnessTagsJsonMeta = const VerificationMeta(
+    'fitnessTagsJson',
+  );
+  @override
+  late final GeneratedColumn<String> fitnessTagsJson = GeneratedColumn<String>(
+    'fitness_tags_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _foodGroupsJsonMeta = const VerificationMeta(
+    'foodGroupsJson',
+  );
+  @override
+  late final GeneratedColumn<String> foodGroupsJson = GeneratedColumn<String>(
+    'food_groups_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _seedVersionMeta = const VerificationMeta(
+    'seedVersion',
+  );
+  @override
+  late final GeneratedColumn<int> seedVersion = GeneratedColumn<int>(
+    'seed_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -347,6 +383,9 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, Recipe> {
     lastCookedAt,
     sourceUrl,
     createdAt,
+    fitnessTagsJson,
+    foodGroupsJson,
+    seedVersion,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -559,6 +598,33 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, Recipe> {
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
+    if (data.containsKey('fitness_tags_json')) {
+      context.handle(
+        _fitnessTagsJsonMeta,
+        fitnessTagsJson.isAcceptableOrUnknown(
+          data['fitness_tags_json']!,
+          _fitnessTagsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('food_groups_json')) {
+      context.handle(
+        _foodGroupsJsonMeta,
+        foodGroupsJson.isAcceptableOrUnknown(
+          data['food_groups_json']!,
+          _foodGroupsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('seed_version')) {
+      context.handle(
+        _seedVersionMeta,
+        seedVersion.isAcceptableOrUnknown(
+          data['seed_version']!,
+          _seedVersionMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -672,6 +738,18 @@ class $RecipesTable extends Recipes with TableInfo<$RecipesTable, Recipe> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      fitnessTagsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fitness_tags_json'],
+      )!,
+      foodGroupsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}food_groups_json'],
+      )!,
+      seedVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}seed_version'],
+      )!,
     );
   }
 
@@ -708,6 +786,9 @@ class Recipe extends DataClass implements Insertable<Recipe> {
   final DateTime? lastCookedAt;
   final String? sourceUrl;
   final DateTime createdAt;
+  final String fitnessTagsJson;
+  final String foodGroupsJson;
+  final int seedVersion;
   const Recipe({
     required this.id,
     required this.title,
@@ -735,6 +816,9 @@ class Recipe extends DataClass implements Insertable<Recipe> {
     this.lastCookedAt,
     this.sourceUrl,
     required this.createdAt,
+    required this.fitnessTagsJson,
+    required this.foodGroupsJson,
+    required this.seedVersion,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -771,6 +855,9 @@ class Recipe extends DataClass implements Insertable<Recipe> {
       map['source_url'] = Variable<String>(sourceUrl);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
+    map['fitness_tags_json'] = Variable<String>(fitnessTagsJson);
+    map['food_groups_json'] = Variable<String>(foodGroupsJson);
+    map['seed_version'] = Variable<int>(seedVersion);
     return map;
   }
 
@@ -808,6 +895,9 @@ class Recipe extends DataClass implements Insertable<Recipe> {
           ? const Value.absent()
           : Value(sourceUrl),
       createdAt: Value(createdAt),
+      fitnessTagsJson: Value(fitnessTagsJson),
+      foodGroupsJson: Value(foodGroupsJson),
+      seedVersion: Value(seedVersion),
     );
   }
 
@@ -843,6 +933,9 @@ class Recipe extends DataClass implements Insertable<Recipe> {
       lastCookedAt: serializer.fromJson<DateTime?>(json['lastCookedAt']),
       sourceUrl: serializer.fromJson<String?>(json['sourceUrl']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      fitnessTagsJson: serializer.fromJson<String>(json['fitnessTagsJson']),
+      foodGroupsJson: serializer.fromJson<String>(json['foodGroupsJson']),
+      seedVersion: serializer.fromJson<int>(json['seedVersion']),
     );
   }
   @override
@@ -875,6 +968,9 @@ class Recipe extends DataClass implements Insertable<Recipe> {
       'lastCookedAt': serializer.toJson<DateTime?>(lastCookedAt),
       'sourceUrl': serializer.toJson<String?>(sourceUrl),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'fitnessTagsJson': serializer.toJson<String>(fitnessTagsJson),
+      'foodGroupsJson': serializer.toJson<String>(foodGroupsJson),
+      'seedVersion': serializer.toJson<int>(seedVersion),
     };
   }
 
@@ -905,6 +1001,9 @@ class Recipe extends DataClass implements Insertable<Recipe> {
     Value<DateTime?> lastCookedAt = const Value.absent(),
     Value<String?> sourceUrl = const Value.absent(),
     DateTime? createdAt,
+    String? fitnessTagsJson,
+    String? foodGroupsJson,
+    int? seedVersion,
   }) => Recipe(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -932,6 +1031,9 @@ class Recipe extends DataClass implements Insertable<Recipe> {
     lastCookedAt: lastCookedAt.present ? lastCookedAt.value : this.lastCookedAt,
     sourceUrl: sourceUrl.present ? sourceUrl.value : this.sourceUrl,
     createdAt: createdAt ?? this.createdAt,
+    fitnessTagsJson: fitnessTagsJson ?? this.fitnessTagsJson,
+    foodGroupsJson: foodGroupsJson ?? this.foodGroupsJson,
+    seedVersion: seedVersion ?? this.seedVersion,
   );
   Recipe copyWithCompanion(RecipesCompanion data) {
     return Recipe(
@@ -993,6 +1095,15 @@ class Recipe extends DataClass implements Insertable<Recipe> {
           : this.lastCookedAt,
       sourceUrl: data.sourceUrl.present ? data.sourceUrl.value : this.sourceUrl,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      fitnessTagsJson: data.fitnessTagsJson.present
+          ? data.fitnessTagsJson.value
+          : this.fitnessTagsJson,
+      foodGroupsJson: data.foodGroupsJson.present
+          ? data.foodGroupsJson.value
+          : this.foodGroupsJson,
+      seedVersion: data.seedVersion.present
+          ? data.seedVersion.value
+          : this.seedVersion,
     );
   }
 
@@ -1024,7 +1135,10 @@ class Recipe extends DataClass implements Insertable<Recipe> {
           ..write('timesCooked: $timesCooked, ')
           ..write('lastCookedAt: $lastCookedAt, ')
           ..write('sourceUrl: $sourceUrl, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('fitnessTagsJson: $fitnessTagsJson, ')
+          ..write('foodGroupsJson: $foodGroupsJson, ')
+          ..write('seedVersion: $seedVersion')
           ..write(')'))
         .toString();
   }
@@ -1057,6 +1171,9 @@ class Recipe extends DataClass implements Insertable<Recipe> {
     lastCookedAt,
     sourceUrl,
     createdAt,
+    fitnessTagsJson,
+    foodGroupsJson,
+    seedVersion,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -1087,7 +1204,10 @@ class Recipe extends DataClass implements Insertable<Recipe> {
           other.timesCooked == this.timesCooked &&
           other.lastCookedAt == this.lastCookedAt &&
           other.sourceUrl == this.sourceUrl &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.fitnessTagsJson == this.fitnessTagsJson &&
+          other.foodGroupsJson == this.foodGroupsJson &&
+          other.seedVersion == this.seedVersion);
 }
 
 class RecipesCompanion extends UpdateCompanion<Recipe> {
@@ -1117,6 +1237,9 @@ class RecipesCompanion extends UpdateCompanion<Recipe> {
   final Value<DateTime?> lastCookedAt;
   final Value<String?> sourceUrl;
   final Value<DateTime> createdAt;
+  final Value<String> fitnessTagsJson;
+  final Value<String> foodGroupsJson;
+  final Value<int> seedVersion;
   final Value<int> rowid;
   const RecipesCompanion({
     this.id = const Value.absent(),
@@ -1145,6 +1268,9 @@ class RecipesCompanion extends UpdateCompanion<Recipe> {
     this.lastCookedAt = const Value.absent(),
     this.sourceUrl = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.fitnessTagsJson = const Value.absent(),
+    this.foodGroupsJson = const Value.absent(),
+    this.seedVersion = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RecipesCompanion.insert({
@@ -1174,6 +1300,9 @@ class RecipesCompanion extends UpdateCompanion<Recipe> {
     this.lastCookedAt = const Value.absent(),
     this.sourceUrl = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.fitnessTagsJson = const Value.absent(),
+    this.foodGroupsJson = const Value.absent(),
+    this.seedVersion = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title);
@@ -1204,6 +1333,9 @@ class RecipesCompanion extends UpdateCompanion<Recipe> {
     Expression<DateTime>? lastCookedAt,
     Expression<String>? sourceUrl,
     Expression<DateTime>? createdAt,
+    Expression<String>? fitnessTagsJson,
+    Expression<String>? foodGroupsJson,
+    Expression<int>? seedVersion,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1233,6 +1365,9 @@ class RecipesCompanion extends UpdateCompanion<Recipe> {
       if (lastCookedAt != null) 'last_cooked_at': lastCookedAt,
       if (sourceUrl != null) 'source_url': sourceUrl,
       if (createdAt != null) 'created_at': createdAt,
+      if (fitnessTagsJson != null) 'fitness_tags_json': fitnessTagsJson,
+      if (foodGroupsJson != null) 'food_groups_json': foodGroupsJson,
+      if (seedVersion != null) 'seed_version': seedVersion,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1264,6 +1399,9 @@ class RecipesCompanion extends UpdateCompanion<Recipe> {
     Value<DateTime?>? lastCookedAt,
     Value<String?>? sourceUrl,
     Value<DateTime>? createdAt,
+    Value<String>? fitnessTagsJson,
+    Value<String>? foodGroupsJson,
+    Value<int>? seedVersion,
     Value<int>? rowid,
   }) {
     return RecipesCompanion(
@@ -1293,6 +1431,9 @@ class RecipesCompanion extends UpdateCompanion<Recipe> {
       lastCookedAt: lastCookedAt ?? this.lastCookedAt,
       sourceUrl: sourceUrl ?? this.sourceUrl,
       createdAt: createdAt ?? this.createdAt,
+      fitnessTagsJson: fitnessTagsJson ?? this.fitnessTagsJson,
+      foodGroupsJson: foodGroupsJson ?? this.foodGroupsJson,
+      seedVersion: seedVersion ?? this.seedVersion,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1378,6 +1519,15 @@ class RecipesCompanion extends UpdateCompanion<Recipe> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (fitnessTagsJson.present) {
+      map['fitness_tags_json'] = Variable<String>(fitnessTagsJson.value);
+    }
+    if (foodGroupsJson.present) {
+      map['food_groups_json'] = Variable<String>(foodGroupsJson.value);
+    }
+    if (seedVersion.present) {
+      map['seed_version'] = Variable<int>(seedVersion.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1413,6 +1563,9 @@ class RecipesCompanion extends UpdateCompanion<Recipe> {
           ..write('lastCookedAt: $lastCookedAt, ')
           ..write('sourceUrl: $sourceUrl, ')
           ..write('createdAt: $createdAt, ')
+          ..write('fitnessTagsJson: $fitnessTagsJson, ')
+          ..write('foodGroupsJson: $foodGroupsJson, ')
+          ..write('seedVersion: $seedVersion, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3062,6 +3215,18 @@ class $PlannedMealsTable extends PlannedMeals
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _servingsScaleMeta = const VerificationMeta(
+    'servingsScale',
+  );
+  @override
+  late final GeneratedColumn<double> servingsScale = GeneratedColumn<double>(
+    'servings_scale',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1.0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3076,6 +3241,7 @@ class $PlannedMealsTable extends PlannedMeals
     isLeftover,
     sourcePlannedMealId,
     sortOrder,
+    servingsScale,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3175,6 +3341,15 @@ class $PlannedMealsTable extends PlannedMeals
         sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
       );
     }
+    if (data.containsKey('servings_scale')) {
+      context.handle(
+        _servingsScaleMeta,
+        servingsScale.isAcceptableOrUnknown(
+          data['servings_scale']!,
+          _servingsScaleMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3232,6 +3407,10 @@ class $PlannedMealsTable extends PlannedMeals
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
       )!,
+      servingsScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}servings_scale'],
+      )!,
     );
   }
 
@@ -3254,6 +3433,7 @@ class PlannedMeal extends DataClass implements Insertable<PlannedMeal> {
   final bool isLeftover;
   final String? sourcePlannedMealId;
   final int sortOrder;
+  final double servingsScale;
   const PlannedMeal({
     required this.id,
     required this.mealPlanId,
@@ -3267,6 +3447,7 @@ class PlannedMeal extends DataClass implements Insertable<PlannedMeal> {
     required this.isLeftover,
     this.sourcePlannedMealId,
     required this.sortOrder,
+    required this.servingsScale,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3289,6 +3470,7 @@ class PlannedMeal extends DataClass implements Insertable<PlannedMeal> {
       map['source_planned_meal_id'] = Variable<String>(sourcePlannedMealId);
     }
     map['sort_order'] = Variable<int>(sortOrder);
+    map['servings_scale'] = Variable<double>(servingsScale);
     return map;
   }
 
@@ -3312,6 +3494,7 @@ class PlannedMeal extends DataClass implements Insertable<PlannedMeal> {
           ? const Value.absent()
           : Value(sourcePlannedMealId),
       sortOrder: Value(sortOrder),
+      servingsScale: Value(servingsScale),
     );
   }
 
@@ -3335,6 +3518,7 @@ class PlannedMeal extends DataClass implements Insertable<PlannedMeal> {
         json['sourcePlannedMealId'],
       ),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      servingsScale: serializer.fromJson<double>(json['servingsScale']),
     );
   }
   @override
@@ -3353,6 +3537,7 @@ class PlannedMeal extends DataClass implements Insertable<PlannedMeal> {
       'isLeftover': serializer.toJson<bool>(isLeftover),
       'sourcePlannedMealId': serializer.toJson<String?>(sourcePlannedMealId),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'servingsScale': serializer.toJson<double>(servingsScale),
     };
   }
 
@@ -3369,6 +3554,7 @@ class PlannedMeal extends DataClass implements Insertable<PlannedMeal> {
     bool? isLeftover,
     Value<String?> sourcePlannedMealId = const Value.absent(),
     int? sortOrder,
+    double? servingsScale,
   }) => PlannedMeal(
     id: id ?? this.id,
     mealPlanId: mealPlanId ?? this.mealPlanId,
@@ -3384,6 +3570,7 @@ class PlannedMeal extends DataClass implements Insertable<PlannedMeal> {
         ? sourcePlannedMealId.value
         : this.sourcePlannedMealId,
     sortOrder: sortOrder ?? this.sortOrder,
+    servingsScale: servingsScale ?? this.servingsScale,
   );
   PlannedMeal copyWithCompanion(PlannedMealsCompanion data) {
     return PlannedMeal(
@@ -3407,6 +3594,9 @@ class PlannedMeal extends DataClass implements Insertable<PlannedMeal> {
           ? data.sourcePlannedMealId.value
           : this.sourcePlannedMealId,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      servingsScale: data.servingsScale.present
+          ? data.servingsScale.value
+          : this.servingsScale,
     );
   }
 
@@ -3424,7 +3614,8 @@ class PlannedMeal extends DataClass implements Insertable<PlannedMeal> {
           ..write('isCooked: $isCooked, ')
           ..write('isLeftover: $isLeftover, ')
           ..write('sourcePlannedMealId: $sourcePlannedMealId, ')
-          ..write('sortOrder: $sortOrder')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('servingsScale: $servingsScale')
           ..write(')'))
         .toString();
   }
@@ -3443,6 +3634,7 @@ class PlannedMeal extends DataClass implements Insertable<PlannedMeal> {
     isLeftover,
     sourcePlannedMealId,
     sortOrder,
+    servingsScale,
   );
   @override
   bool operator ==(Object other) =>
@@ -3459,7 +3651,8 @@ class PlannedMeal extends DataClass implements Insertable<PlannedMeal> {
           other.isCooked == this.isCooked &&
           other.isLeftover == this.isLeftover &&
           other.sourcePlannedMealId == this.sourcePlannedMealId &&
-          other.sortOrder == this.sortOrder);
+          other.sortOrder == this.sortOrder &&
+          other.servingsScale == this.servingsScale);
 }
 
 class PlannedMealsCompanion extends UpdateCompanion<PlannedMeal> {
@@ -3475,6 +3668,7 @@ class PlannedMealsCompanion extends UpdateCompanion<PlannedMeal> {
   final Value<bool> isLeftover;
   final Value<String?> sourcePlannedMealId;
   final Value<int> sortOrder;
+  final Value<double> servingsScale;
   final Value<int> rowid;
   const PlannedMealsCompanion({
     this.id = const Value.absent(),
@@ -3489,6 +3683,7 @@ class PlannedMealsCompanion extends UpdateCompanion<PlannedMeal> {
     this.isLeftover = const Value.absent(),
     this.sourcePlannedMealId = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.servingsScale = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PlannedMealsCompanion.insert({
@@ -3504,6 +3699,7 @@ class PlannedMealsCompanion extends UpdateCompanion<PlannedMeal> {
     this.isLeftover = const Value.absent(),
     this.sourcePlannedMealId = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.servingsScale = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        mealPlanId = Value(mealPlanId),
@@ -3522,6 +3718,7 @@ class PlannedMealsCompanion extends UpdateCompanion<PlannedMeal> {
     Expression<bool>? isLeftover,
     Expression<String>? sourcePlannedMealId,
     Expression<int>? sortOrder,
+    Expression<double>? servingsScale,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3538,6 +3735,7 @@ class PlannedMealsCompanion extends UpdateCompanion<PlannedMeal> {
       if (sourcePlannedMealId != null)
         'source_planned_meal_id': sourcePlannedMealId,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (servingsScale != null) 'servings_scale': servingsScale,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3555,6 +3753,7 @@ class PlannedMealsCompanion extends UpdateCompanion<PlannedMeal> {
     Value<bool>? isLeftover,
     Value<String?>? sourcePlannedMealId,
     Value<int>? sortOrder,
+    Value<double>? servingsScale,
     Value<int>? rowid,
   }) {
     return PlannedMealsCompanion(
@@ -3570,6 +3769,7 @@ class PlannedMealsCompanion extends UpdateCompanion<PlannedMeal> {
       isLeftover: isLeftover ?? this.isLeftover,
       sourcePlannedMealId: sourcePlannedMealId ?? this.sourcePlannedMealId,
       sortOrder: sortOrder ?? this.sortOrder,
+      servingsScale: servingsScale ?? this.servingsScale,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3615,6 +3815,9 @@ class PlannedMealsCompanion extends UpdateCompanion<PlannedMeal> {
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
+    if (servingsScale.present) {
+      map['servings_scale'] = Variable<double>(servingsScale.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3636,6 +3839,7 @@ class PlannedMealsCompanion extends UpdateCompanion<PlannedMeal> {
           ..write('isLeftover: $isLeftover, ')
           ..write('sourcePlannedMealId: $sourcePlannedMealId, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('servingsScale: $servingsScale, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5259,6 +5463,262 @@ class $UserPreferencesTableTable extends UserPreferencesTable
     requiredDuringInsert: false,
     defaultValue: const Constant(3),
   );
+  static const VerificationMeta _sexMeta = const VerificationMeta('sex');
+  @override
+  late final GeneratedColumn<String> sex = GeneratedColumn<String>(
+    'sex',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('male'),
+  );
+  static const VerificationMeta _ageMeta = const VerificationMeta('age');
+  @override
+  late final GeneratedColumn<int> age = GeneratedColumn<int>(
+    'age',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(28),
+  );
+  static const VerificationMeta _heightCmMeta = const VerificationMeta(
+    'heightCm',
+  );
+  @override
+  late final GeneratedColumn<double> heightCm = GeneratedColumn<double>(
+    'height_cm',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(178.0),
+  );
+  static const VerificationMeta _weightKgMeta = const VerificationMeta(
+    'weightKg',
+  );
+  @override
+  late final GeneratedColumn<double> weightKg = GeneratedColumn<double>(
+    'weight_kg',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(80.0),
+  );
+  static const VerificationMeta _bodyFatPercentMeta = const VerificationMeta(
+    'bodyFatPercent',
+  );
+  @override
+  late final GeneratedColumn<double> bodyFatPercent = GeneratedColumn<double>(
+    'body_fat_percent',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _useKatchMcArdleMeta = const VerificationMeta(
+    'useKatchMcArdle',
+  );
+  @override
+  late final GeneratedColumn<bool> useKatchMcArdle = GeneratedColumn<bool>(
+    'use_katch_mc_ardle',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("use_katch_mc_ardle" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _activityLevelMeta = const VerificationMeta(
+    'activityLevel',
+  );
+  @override
+  late final GeneratedColumn<String> activityLevel = GeneratedColumn<String>(
+    'activity_level',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('moderate'),
+  );
+  static const VerificationMeta _gymWorkoutsPerWeekMeta =
+      const VerificationMeta('gymWorkoutsPerWeek');
+  @override
+  late final GeneratedColumn<int> gymWorkoutsPerWeek = GeneratedColumn<int>(
+    'gym_workouts_per_week',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(4),
+  );
+  static const VerificationMeta _fitnessGoalMeta = const VerificationMeta(
+    'fitnessGoal',
+  );
+  @override
+  late final GeneratedColumn<String> fitnessGoal = GeneratedColumn<String>(
+    'fitness_goal',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('maintain'),
+  );
+  static const VerificationMeta _weeklyRateKgMeta = const VerificationMeta(
+    'weeklyRateKg',
+  );
+  @override
+  late final GeneratedColumn<double> weeklyRateKg = GeneratedColumn<double>(
+    'weekly_rate_kg',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _profileConfiguredMeta = const VerificationMeta(
+    'profileConfigured',
+  );
+  @override
+  late final GeneratedColumn<bool> profileConfigured = GeneratedColumn<bool>(
+    'profile_configured',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("profile_configured" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _targetDailyCarbsMeta = const VerificationMeta(
+    'targetDailyCarbs',
+  );
+  @override
+  late final GeneratedColumn<int> targetDailyCarbs = GeneratedColumn<int>(
+    'target_daily_carbs',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _targetDailyFatMeta = const VerificationMeta(
+    'targetDailyFat',
+  );
+  @override
+  late final GeneratedColumn<int> targetDailyFat = GeneratedColumn<int>(
+    'target_daily_fat',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _macroOverrideEnabledMeta =
+      const VerificationMeta('macroOverrideEnabled');
+  @override
+  late final GeneratedColumn<bool> macroOverrideEnabled = GeneratedColumn<bool>(
+    'macro_override_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("macro_override_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _mealDistributionJsonMeta =
+      const VerificationMeta('mealDistributionJson');
+  @override
+  late final GeneratedColumn<String> mealDistributionJson =
+      GeneratedColumn<String>(
+        'meal_distribution_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(
+          '{"mic_dejun":25,"pranz":35,"cina":30,"gustare":10}',
+        ),
+      );
+  static const VerificationMeta _postWorkoutMealTypeMeta =
+      const VerificationMeta('postWorkoutMealType');
+  @override
+  late final GeneratedColumn<String> postWorkoutMealType =
+      GeneratedColumn<String>(
+        'post_workout_meal_type',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _eatingStyleMeta = const VerificationMeta(
+    'eatingStyle',
+  );
+  @override
+  late final GeneratedColumn<String> eatingStyle = GeneratedColumn<String>(
+    'eating_style',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('omnivor_gym'),
+  );
+  static const VerificationMeta _preferredFoodGroupsJsonMeta =
+      const VerificationMeta('preferredFoodGroupsJson');
+  @override
+  late final GeneratedColumn<String> preferredFoodGroupsJson =
+      GeneratedColumn<String>(
+        'preferred_food_groups_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(
+          '["pui_curcan","vita","porc_slab","peste_fructe_mare","oua","lactate_proteice","carbo_complecsi","gatite_consistente"]',
+        ),
+      );
+  static const VerificationMeta _dislikedCategoriesJsonMeta =
+      const VerificationMeta('dislikedCategoriesJson');
+  @override
+  late final GeneratedColumn<String> dislikedCategoriesJson =
+      GeneratedColumn<String>(
+        'disliked_categories_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('["salate","humus"]'),
+      );
+  static const VerificationMeta _boostedTagsJsonMeta = const VerificationMeta(
+    'boostedTagsJson',
+  );
+  @override
+  late final GeneratedColumn<String> boostedTagsJson = GeneratedColumn<String>(
+    'boosted_tags_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _penalizedTagsJsonMeta = const VerificationMeta(
+    'penalizedTagsJson',
+  );
+  @override
+  late final GeneratedColumn<String> penalizedTagsJson =
+      GeneratedColumn<String>(
+        'penalized_tags_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -5283,6 +5743,27 @@ class $UserPreferencesTableTable extends UserPreferencesTable
     notifShoppingEnabled,
     notifShoppingWeekday,
     notifExpiryDaysBefore,
+    sex,
+    age,
+    heightCm,
+    weightKg,
+    bodyFatPercent,
+    useKatchMcArdle,
+    activityLevel,
+    gymWorkoutsPerWeek,
+    fitnessGoal,
+    weeklyRateKg,
+    profileConfigured,
+    targetDailyCarbs,
+    targetDailyFat,
+    macroOverrideEnabled,
+    mealDistributionJson,
+    postWorkoutMealType,
+    eatingStyle,
+    preferredFoodGroupsJson,
+    dislikedCategoriesJson,
+    boostedTagsJson,
+    penalizedTagsJson,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -5482,6 +5963,183 @@ class $UserPreferencesTableTable extends UserPreferencesTable
         ),
       );
     }
+    if (data.containsKey('sex')) {
+      context.handle(
+        _sexMeta,
+        sex.isAcceptableOrUnknown(data['sex']!, _sexMeta),
+      );
+    }
+    if (data.containsKey('age')) {
+      context.handle(
+        _ageMeta,
+        age.isAcceptableOrUnknown(data['age']!, _ageMeta),
+      );
+    }
+    if (data.containsKey('height_cm')) {
+      context.handle(
+        _heightCmMeta,
+        heightCm.isAcceptableOrUnknown(data['height_cm']!, _heightCmMeta),
+      );
+    }
+    if (data.containsKey('weight_kg')) {
+      context.handle(
+        _weightKgMeta,
+        weightKg.isAcceptableOrUnknown(data['weight_kg']!, _weightKgMeta),
+      );
+    }
+    if (data.containsKey('body_fat_percent')) {
+      context.handle(
+        _bodyFatPercentMeta,
+        bodyFatPercent.isAcceptableOrUnknown(
+          data['body_fat_percent']!,
+          _bodyFatPercentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('use_katch_mc_ardle')) {
+      context.handle(
+        _useKatchMcArdleMeta,
+        useKatchMcArdle.isAcceptableOrUnknown(
+          data['use_katch_mc_ardle']!,
+          _useKatchMcArdleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('activity_level')) {
+      context.handle(
+        _activityLevelMeta,
+        activityLevel.isAcceptableOrUnknown(
+          data['activity_level']!,
+          _activityLevelMeta,
+        ),
+      );
+    }
+    if (data.containsKey('gym_workouts_per_week')) {
+      context.handle(
+        _gymWorkoutsPerWeekMeta,
+        gymWorkoutsPerWeek.isAcceptableOrUnknown(
+          data['gym_workouts_per_week']!,
+          _gymWorkoutsPerWeekMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fitness_goal')) {
+      context.handle(
+        _fitnessGoalMeta,
+        fitnessGoal.isAcceptableOrUnknown(
+          data['fitness_goal']!,
+          _fitnessGoalMeta,
+        ),
+      );
+    }
+    if (data.containsKey('weekly_rate_kg')) {
+      context.handle(
+        _weeklyRateKgMeta,
+        weeklyRateKg.isAcceptableOrUnknown(
+          data['weekly_rate_kg']!,
+          _weeklyRateKgMeta,
+        ),
+      );
+    }
+    if (data.containsKey('profile_configured')) {
+      context.handle(
+        _profileConfiguredMeta,
+        profileConfigured.isAcceptableOrUnknown(
+          data['profile_configured']!,
+          _profileConfiguredMeta,
+        ),
+      );
+    }
+    if (data.containsKey('target_daily_carbs')) {
+      context.handle(
+        _targetDailyCarbsMeta,
+        targetDailyCarbs.isAcceptableOrUnknown(
+          data['target_daily_carbs']!,
+          _targetDailyCarbsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('target_daily_fat')) {
+      context.handle(
+        _targetDailyFatMeta,
+        targetDailyFat.isAcceptableOrUnknown(
+          data['target_daily_fat']!,
+          _targetDailyFatMeta,
+        ),
+      );
+    }
+    if (data.containsKey('macro_override_enabled')) {
+      context.handle(
+        _macroOverrideEnabledMeta,
+        macroOverrideEnabled.isAcceptableOrUnknown(
+          data['macro_override_enabled']!,
+          _macroOverrideEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('meal_distribution_json')) {
+      context.handle(
+        _mealDistributionJsonMeta,
+        mealDistributionJson.isAcceptableOrUnknown(
+          data['meal_distribution_json']!,
+          _mealDistributionJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('post_workout_meal_type')) {
+      context.handle(
+        _postWorkoutMealTypeMeta,
+        postWorkoutMealType.isAcceptableOrUnknown(
+          data['post_workout_meal_type']!,
+          _postWorkoutMealTypeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('eating_style')) {
+      context.handle(
+        _eatingStyleMeta,
+        eatingStyle.isAcceptableOrUnknown(
+          data['eating_style']!,
+          _eatingStyleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('preferred_food_groups_json')) {
+      context.handle(
+        _preferredFoodGroupsJsonMeta,
+        preferredFoodGroupsJson.isAcceptableOrUnknown(
+          data['preferred_food_groups_json']!,
+          _preferredFoodGroupsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('disliked_categories_json')) {
+      context.handle(
+        _dislikedCategoriesJsonMeta,
+        dislikedCategoriesJson.isAcceptableOrUnknown(
+          data['disliked_categories_json']!,
+          _dislikedCategoriesJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('boosted_tags_json')) {
+      context.handle(
+        _boostedTagsJsonMeta,
+        boostedTagsJson.isAcceptableOrUnknown(
+          data['boosted_tags_json']!,
+          _boostedTagsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('penalized_tags_json')) {
+      context.handle(
+        _penalizedTagsJsonMeta,
+        penalizedTagsJson.isAcceptableOrUnknown(
+          data['penalized_tags_json']!,
+          _penalizedTagsJsonMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -5582,6 +6240,90 @@ class $UserPreferencesTableTable extends UserPreferencesTable
         DriftSqlType.int,
         data['${effectivePrefix}notif_expiry_days_before'],
       )!,
+      sex: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sex'],
+      )!,
+      age: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}age'],
+      )!,
+      heightCm: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}height_cm'],
+      )!,
+      weightKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}weight_kg'],
+      )!,
+      bodyFatPercent: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}body_fat_percent'],
+      ),
+      useKatchMcArdle: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}use_katch_mc_ardle'],
+      )!,
+      activityLevel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}activity_level'],
+      )!,
+      gymWorkoutsPerWeek: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}gym_workouts_per_week'],
+      )!,
+      fitnessGoal: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fitness_goal'],
+      )!,
+      weeklyRateKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}weekly_rate_kg'],
+      )!,
+      profileConfigured: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}profile_configured'],
+      )!,
+      targetDailyCarbs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}target_daily_carbs'],
+      ),
+      targetDailyFat: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}target_daily_fat'],
+      ),
+      macroOverrideEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}macro_override_enabled'],
+      )!,
+      mealDistributionJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}meal_distribution_json'],
+      )!,
+      postWorkoutMealType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}post_workout_meal_type'],
+      ),
+      eatingStyle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}eating_style'],
+      )!,
+      preferredFoodGroupsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}preferred_food_groups_json'],
+      )!,
+      dislikedCategoriesJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}disliked_categories_json'],
+      )!,
+      boostedTagsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}boosted_tags_json'],
+      )!,
+      penalizedTagsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}penalized_tags_json'],
+      )!,
     );
   }
 
@@ -5615,6 +6357,27 @@ class UserPreferencesTableData extends DataClass
   final bool notifShoppingEnabled;
   final int notifShoppingWeekday;
   final int notifExpiryDaysBefore;
+  final String sex;
+  final int age;
+  final double heightCm;
+  final double weightKg;
+  final double? bodyFatPercent;
+  final bool useKatchMcArdle;
+  final String activityLevel;
+  final int gymWorkoutsPerWeek;
+  final String fitnessGoal;
+  final double weeklyRateKg;
+  final bool profileConfigured;
+  final int? targetDailyCarbs;
+  final int? targetDailyFat;
+  final bool macroOverrideEnabled;
+  final String mealDistributionJson;
+  final String? postWorkoutMealType;
+  final String eatingStyle;
+  final String preferredFoodGroupsJson;
+  final String dislikedCategoriesJson;
+  final String boostedTagsJson;
+  final String penalizedTagsJson;
   const UserPreferencesTableData({
     required this.id,
     required this.householdSize,
@@ -5638,6 +6401,27 @@ class UserPreferencesTableData extends DataClass
     required this.notifShoppingEnabled,
     required this.notifShoppingWeekday,
     required this.notifExpiryDaysBefore,
+    required this.sex,
+    required this.age,
+    required this.heightCm,
+    required this.weightKg,
+    this.bodyFatPercent,
+    required this.useKatchMcArdle,
+    required this.activityLevel,
+    required this.gymWorkoutsPerWeek,
+    required this.fitnessGoal,
+    required this.weeklyRateKg,
+    required this.profileConfigured,
+    this.targetDailyCarbs,
+    this.targetDailyFat,
+    required this.macroOverrideEnabled,
+    required this.mealDistributionJson,
+    this.postWorkoutMealType,
+    required this.eatingStyle,
+    required this.preferredFoodGroupsJson,
+    required this.dislikedCategoriesJson,
+    required this.boostedTagsJson,
+    required this.penalizedTagsJson,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -5676,6 +6460,37 @@ class UserPreferencesTableData extends DataClass
     map['notif_shopping_enabled'] = Variable<bool>(notifShoppingEnabled);
     map['notif_shopping_weekday'] = Variable<int>(notifShoppingWeekday);
     map['notif_expiry_days_before'] = Variable<int>(notifExpiryDaysBefore);
+    map['sex'] = Variable<String>(sex);
+    map['age'] = Variable<int>(age);
+    map['height_cm'] = Variable<double>(heightCm);
+    map['weight_kg'] = Variable<double>(weightKg);
+    if (!nullToAbsent || bodyFatPercent != null) {
+      map['body_fat_percent'] = Variable<double>(bodyFatPercent);
+    }
+    map['use_katch_mc_ardle'] = Variable<bool>(useKatchMcArdle);
+    map['activity_level'] = Variable<String>(activityLevel);
+    map['gym_workouts_per_week'] = Variable<int>(gymWorkoutsPerWeek);
+    map['fitness_goal'] = Variable<String>(fitnessGoal);
+    map['weekly_rate_kg'] = Variable<double>(weeklyRateKg);
+    map['profile_configured'] = Variable<bool>(profileConfigured);
+    if (!nullToAbsent || targetDailyCarbs != null) {
+      map['target_daily_carbs'] = Variable<int>(targetDailyCarbs);
+    }
+    if (!nullToAbsent || targetDailyFat != null) {
+      map['target_daily_fat'] = Variable<int>(targetDailyFat);
+    }
+    map['macro_override_enabled'] = Variable<bool>(macroOverrideEnabled);
+    map['meal_distribution_json'] = Variable<String>(mealDistributionJson);
+    if (!nullToAbsent || postWorkoutMealType != null) {
+      map['post_workout_meal_type'] = Variable<String>(postWorkoutMealType);
+    }
+    map['eating_style'] = Variable<String>(eatingStyle);
+    map['preferred_food_groups_json'] = Variable<String>(
+      preferredFoodGroupsJson,
+    );
+    map['disliked_categories_json'] = Variable<String>(dislikedCategoriesJson);
+    map['boosted_tags_json'] = Variable<String>(boostedTagsJson);
+    map['penalized_tags_json'] = Variable<String>(penalizedTagsJson);
     return map;
   }
 
@@ -5709,6 +6524,35 @@ class UserPreferencesTableData extends DataClass
       notifShoppingEnabled: Value(notifShoppingEnabled),
       notifShoppingWeekday: Value(notifShoppingWeekday),
       notifExpiryDaysBefore: Value(notifExpiryDaysBefore),
+      sex: Value(sex),
+      age: Value(age),
+      heightCm: Value(heightCm),
+      weightKg: Value(weightKg),
+      bodyFatPercent: bodyFatPercent == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bodyFatPercent),
+      useKatchMcArdle: Value(useKatchMcArdle),
+      activityLevel: Value(activityLevel),
+      gymWorkoutsPerWeek: Value(gymWorkoutsPerWeek),
+      fitnessGoal: Value(fitnessGoal),
+      weeklyRateKg: Value(weeklyRateKg),
+      profileConfigured: Value(profileConfigured),
+      targetDailyCarbs: targetDailyCarbs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetDailyCarbs),
+      targetDailyFat: targetDailyFat == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetDailyFat),
+      macroOverrideEnabled: Value(macroOverrideEnabled),
+      mealDistributionJson: Value(mealDistributionJson),
+      postWorkoutMealType: postWorkoutMealType == null && nullToAbsent
+          ? const Value.absent()
+          : Value(postWorkoutMealType),
+      eatingStyle: Value(eatingStyle),
+      preferredFoodGroupsJson: Value(preferredFoodGroupsJson),
+      dislikedCategoriesJson: Value(dislikedCategoriesJson),
+      boostedTagsJson: Value(boostedTagsJson),
+      penalizedTagsJson: Value(penalizedTagsJson),
     );
   }
 
@@ -5770,6 +6614,37 @@ class UserPreferencesTableData extends DataClass
       notifExpiryDaysBefore: serializer.fromJson<int>(
         json['notifExpiryDaysBefore'],
       ),
+      sex: serializer.fromJson<String>(json['sex']),
+      age: serializer.fromJson<int>(json['age']),
+      heightCm: serializer.fromJson<double>(json['heightCm']),
+      weightKg: serializer.fromJson<double>(json['weightKg']),
+      bodyFatPercent: serializer.fromJson<double?>(json['bodyFatPercent']),
+      useKatchMcArdle: serializer.fromJson<bool>(json['useKatchMcArdle']),
+      activityLevel: serializer.fromJson<String>(json['activityLevel']),
+      gymWorkoutsPerWeek: serializer.fromJson<int>(json['gymWorkoutsPerWeek']),
+      fitnessGoal: serializer.fromJson<String>(json['fitnessGoal']),
+      weeklyRateKg: serializer.fromJson<double>(json['weeklyRateKg']),
+      profileConfigured: serializer.fromJson<bool>(json['profileConfigured']),
+      targetDailyCarbs: serializer.fromJson<int?>(json['targetDailyCarbs']),
+      targetDailyFat: serializer.fromJson<int?>(json['targetDailyFat']),
+      macroOverrideEnabled: serializer.fromJson<bool>(
+        json['macroOverrideEnabled'],
+      ),
+      mealDistributionJson: serializer.fromJson<String>(
+        json['mealDistributionJson'],
+      ),
+      postWorkoutMealType: serializer.fromJson<String?>(
+        json['postWorkoutMealType'],
+      ),
+      eatingStyle: serializer.fromJson<String>(json['eatingStyle']),
+      preferredFoodGroupsJson: serializer.fromJson<String>(
+        json['preferredFoodGroupsJson'],
+      ),
+      dislikedCategoriesJson: serializer.fromJson<String>(
+        json['dislikedCategoriesJson'],
+      ),
+      boostedTagsJson: serializer.fromJson<String>(json['boostedTagsJson']),
+      penalizedTagsJson: serializer.fromJson<String>(json['penalizedTagsJson']),
     );
   }
   @override
@@ -5804,6 +6679,31 @@ class UserPreferencesTableData extends DataClass
       'notifShoppingEnabled': serializer.toJson<bool>(notifShoppingEnabled),
       'notifShoppingWeekday': serializer.toJson<int>(notifShoppingWeekday),
       'notifExpiryDaysBefore': serializer.toJson<int>(notifExpiryDaysBefore),
+      'sex': serializer.toJson<String>(sex),
+      'age': serializer.toJson<int>(age),
+      'heightCm': serializer.toJson<double>(heightCm),
+      'weightKg': serializer.toJson<double>(weightKg),
+      'bodyFatPercent': serializer.toJson<double?>(bodyFatPercent),
+      'useKatchMcArdle': serializer.toJson<bool>(useKatchMcArdle),
+      'activityLevel': serializer.toJson<String>(activityLevel),
+      'gymWorkoutsPerWeek': serializer.toJson<int>(gymWorkoutsPerWeek),
+      'fitnessGoal': serializer.toJson<String>(fitnessGoal),
+      'weeklyRateKg': serializer.toJson<double>(weeklyRateKg),
+      'profileConfigured': serializer.toJson<bool>(profileConfigured),
+      'targetDailyCarbs': serializer.toJson<int?>(targetDailyCarbs),
+      'targetDailyFat': serializer.toJson<int?>(targetDailyFat),
+      'macroOverrideEnabled': serializer.toJson<bool>(macroOverrideEnabled),
+      'mealDistributionJson': serializer.toJson<String>(mealDistributionJson),
+      'postWorkoutMealType': serializer.toJson<String?>(postWorkoutMealType),
+      'eatingStyle': serializer.toJson<String>(eatingStyle),
+      'preferredFoodGroupsJson': serializer.toJson<String>(
+        preferredFoodGroupsJson,
+      ),
+      'dislikedCategoriesJson': serializer.toJson<String>(
+        dislikedCategoriesJson,
+      ),
+      'boostedTagsJson': serializer.toJson<String>(boostedTagsJson),
+      'penalizedTagsJson': serializer.toJson<String>(penalizedTagsJson),
     };
   }
 
@@ -5830,6 +6730,27 @@ class UserPreferencesTableData extends DataClass
     bool? notifShoppingEnabled,
     int? notifShoppingWeekday,
     int? notifExpiryDaysBefore,
+    String? sex,
+    int? age,
+    double? heightCm,
+    double? weightKg,
+    Value<double?> bodyFatPercent = const Value.absent(),
+    bool? useKatchMcArdle,
+    String? activityLevel,
+    int? gymWorkoutsPerWeek,
+    String? fitnessGoal,
+    double? weeklyRateKg,
+    bool? profileConfigured,
+    Value<int?> targetDailyCarbs = const Value.absent(),
+    Value<int?> targetDailyFat = const Value.absent(),
+    bool? macroOverrideEnabled,
+    String? mealDistributionJson,
+    Value<String?> postWorkoutMealType = const Value.absent(),
+    String? eatingStyle,
+    String? preferredFoodGroupsJson,
+    String? dislikedCategoriesJson,
+    String? boostedTagsJson,
+    String? penalizedTagsJson,
   }) => UserPreferencesTableData(
     id: id ?? this.id,
     householdSize: householdSize ?? this.householdSize,
@@ -5863,6 +6784,37 @@ class UserPreferencesTableData extends DataClass
     notifShoppingEnabled: notifShoppingEnabled ?? this.notifShoppingEnabled,
     notifShoppingWeekday: notifShoppingWeekday ?? this.notifShoppingWeekday,
     notifExpiryDaysBefore: notifExpiryDaysBefore ?? this.notifExpiryDaysBefore,
+    sex: sex ?? this.sex,
+    age: age ?? this.age,
+    heightCm: heightCm ?? this.heightCm,
+    weightKg: weightKg ?? this.weightKg,
+    bodyFatPercent: bodyFatPercent.present
+        ? bodyFatPercent.value
+        : this.bodyFatPercent,
+    useKatchMcArdle: useKatchMcArdle ?? this.useKatchMcArdle,
+    activityLevel: activityLevel ?? this.activityLevel,
+    gymWorkoutsPerWeek: gymWorkoutsPerWeek ?? this.gymWorkoutsPerWeek,
+    fitnessGoal: fitnessGoal ?? this.fitnessGoal,
+    weeklyRateKg: weeklyRateKg ?? this.weeklyRateKg,
+    profileConfigured: profileConfigured ?? this.profileConfigured,
+    targetDailyCarbs: targetDailyCarbs.present
+        ? targetDailyCarbs.value
+        : this.targetDailyCarbs,
+    targetDailyFat: targetDailyFat.present
+        ? targetDailyFat.value
+        : this.targetDailyFat,
+    macroOverrideEnabled: macroOverrideEnabled ?? this.macroOverrideEnabled,
+    mealDistributionJson: mealDistributionJson ?? this.mealDistributionJson,
+    postWorkoutMealType: postWorkoutMealType.present
+        ? postWorkoutMealType.value
+        : this.postWorkoutMealType,
+    eatingStyle: eatingStyle ?? this.eatingStyle,
+    preferredFoodGroupsJson:
+        preferredFoodGroupsJson ?? this.preferredFoodGroupsJson,
+    dislikedCategoriesJson:
+        dislikedCategoriesJson ?? this.dislikedCategoriesJson,
+    boostedTagsJson: boostedTagsJson ?? this.boostedTagsJson,
+    penalizedTagsJson: penalizedTagsJson ?? this.penalizedTagsJson,
   );
   UserPreferencesTableData copyWithCompanion(
     UserPreferencesTableCompanion data,
@@ -5928,6 +6880,61 @@ class UserPreferencesTableData extends DataClass
       notifExpiryDaysBefore: data.notifExpiryDaysBefore.present
           ? data.notifExpiryDaysBefore.value
           : this.notifExpiryDaysBefore,
+      sex: data.sex.present ? data.sex.value : this.sex,
+      age: data.age.present ? data.age.value : this.age,
+      heightCm: data.heightCm.present ? data.heightCm.value : this.heightCm,
+      weightKg: data.weightKg.present ? data.weightKg.value : this.weightKg,
+      bodyFatPercent: data.bodyFatPercent.present
+          ? data.bodyFatPercent.value
+          : this.bodyFatPercent,
+      useKatchMcArdle: data.useKatchMcArdle.present
+          ? data.useKatchMcArdle.value
+          : this.useKatchMcArdle,
+      activityLevel: data.activityLevel.present
+          ? data.activityLevel.value
+          : this.activityLevel,
+      gymWorkoutsPerWeek: data.gymWorkoutsPerWeek.present
+          ? data.gymWorkoutsPerWeek.value
+          : this.gymWorkoutsPerWeek,
+      fitnessGoal: data.fitnessGoal.present
+          ? data.fitnessGoal.value
+          : this.fitnessGoal,
+      weeklyRateKg: data.weeklyRateKg.present
+          ? data.weeklyRateKg.value
+          : this.weeklyRateKg,
+      profileConfigured: data.profileConfigured.present
+          ? data.profileConfigured.value
+          : this.profileConfigured,
+      targetDailyCarbs: data.targetDailyCarbs.present
+          ? data.targetDailyCarbs.value
+          : this.targetDailyCarbs,
+      targetDailyFat: data.targetDailyFat.present
+          ? data.targetDailyFat.value
+          : this.targetDailyFat,
+      macroOverrideEnabled: data.macroOverrideEnabled.present
+          ? data.macroOverrideEnabled.value
+          : this.macroOverrideEnabled,
+      mealDistributionJson: data.mealDistributionJson.present
+          ? data.mealDistributionJson.value
+          : this.mealDistributionJson,
+      postWorkoutMealType: data.postWorkoutMealType.present
+          ? data.postWorkoutMealType.value
+          : this.postWorkoutMealType,
+      eatingStyle: data.eatingStyle.present
+          ? data.eatingStyle.value
+          : this.eatingStyle,
+      preferredFoodGroupsJson: data.preferredFoodGroupsJson.present
+          ? data.preferredFoodGroupsJson.value
+          : this.preferredFoodGroupsJson,
+      dislikedCategoriesJson: data.dislikedCategoriesJson.present
+          ? data.dislikedCategoriesJson.value
+          : this.dislikedCategoriesJson,
+      boostedTagsJson: data.boostedTagsJson.present
+          ? data.boostedTagsJson.value
+          : this.boostedTagsJson,
+      penalizedTagsJson: data.penalizedTagsJson.present
+          ? data.penalizedTagsJson.value
+          : this.penalizedTagsJson,
     );
   }
 
@@ -5955,7 +6962,28 @@ class UserPreferencesTableData extends DataClass
           ..write('notifDefrostEnabled: $notifDefrostEnabled, ')
           ..write('notifShoppingEnabled: $notifShoppingEnabled, ')
           ..write('notifShoppingWeekday: $notifShoppingWeekday, ')
-          ..write('notifExpiryDaysBefore: $notifExpiryDaysBefore')
+          ..write('notifExpiryDaysBefore: $notifExpiryDaysBefore, ')
+          ..write('sex: $sex, ')
+          ..write('age: $age, ')
+          ..write('heightCm: $heightCm, ')
+          ..write('weightKg: $weightKg, ')
+          ..write('bodyFatPercent: $bodyFatPercent, ')
+          ..write('useKatchMcArdle: $useKatchMcArdle, ')
+          ..write('activityLevel: $activityLevel, ')
+          ..write('gymWorkoutsPerWeek: $gymWorkoutsPerWeek, ')
+          ..write('fitnessGoal: $fitnessGoal, ')
+          ..write('weeklyRateKg: $weeklyRateKg, ')
+          ..write('profileConfigured: $profileConfigured, ')
+          ..write('targetDailyCarbs: $targetDailyCarbs, ')
+          ..write('targetDailyFat: $targetDailyFat, ')
+          ..write('macroOverrideEnabled: $macroOverrideEnabled, ')
+          ..write('mealDistributionJson: $mealDistributionJson, ')
+          ..write('postWorkoutMealType: $postWorkoutMealType, ')
+          ..write('eatingStyle: $eatingStyle, ')
+          ..write('preferredFoodGroupsJson: $preferredFoodGroupsJson, ')
+          ..write('dislikedCategoriesJson: $dislikedCategoriesJson, ')
+          ..write('boostedTagsJson: $boostedTagsJson, ')
+          ..write('penalizedTagsJson: $penalizedTagsJson')
           ..write(')'))
         .toString();
   }
@@ -5984,6 +7012,27 @@ class UserPreferencesTableData extends DataClass
     notifShoppingEnabled,
     notifShoppingWeekday,
     notifExpiryDaysBefore,
+    sex,
+    age,
+    heightCm,
+    weightKg,
+    bodyFatPercent,
+    useKatchMcArdle,
+    activityLevel,
+    gymWorkoutsPerWeek,
+    fitnessGoal,
+    weeklyRateKg,
+    profileConfigured,
+    targetDailyCarbs,
+    targetDailyFat,
+    macroOverrideEnabled,
+    mealDistributionJson,
+    postWorkoutMealType,
+    eatingStyle,
+    preferredFoodGroupsJson,
+    dislikedCategoriesJson,
+    boostedTagsJson,
+    penalizedTagsJson,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -6010,7 +7059,28 @@ class UserPreferencesTableData extends DataClass
           other.notifDefrostEnabled == this.notifDefrostEnabled &&
           other.notifShoppingEnabled == this.notifShoppingEnabled &&
           other.notifShoppingWeekday == this.notifShoppingWeekday &&
-          other.notifExpiryDaysBefore == this.notifExpiryDaysBefore);
+          other.notifExpiryDaysBefore == this.notifExpiryDaysBefore &&
+          other.sex == this.sex &&
+          other.age == this.age &&
+          other.heightCm == this.heightCm &&
+          other.weightKg == this.weightKg &&
+          other.bodyFatPercent == this.bodyFatPercent &&
+          other.useKatchMcArdle == this.useKatchMcArdle &&
+          other.activityLevel == this.activityLevel &&
+          other.gymWorkoutsPerWeek == this.gymWorkoutsPerWeek &&
+          other.fitnessGoal == this.fitnessGoal &&
+          other.weeklyRateKg == this.weeklyRateKg &&
+          other.profileConfigured == this.profileConfigured &&
+          other.targetDailyCarbs == this.targetDailyCarbs &&
+          other.targetDailyFat == this.targetDailyFat &&
+          other.macroOverrideEnabled == this.macroOverrideEnabled &&
+          other.mealDistributionJson == this.mealDistributionJson &&
+          other.postWorkoutMealType == this.postWorkoutMealType &&
+          other.eatingStyle == this.eatingStyle &&
+          other.preferredFoodGroupsJson == this.preferredFoodGroupsJson &&
+          other.dislikedCategoriesJson == this.dislikedCategoriesJson &&
+          other.boostedTagsJson == this.boostedTagsJson &&
+          other.penalizedTagsJson == this.penalizedTagsJson);
 }
 
 class UserPreferencesTableCompanion
@@ -6037,6 +7107,27 @@ class UserPreferencesTableCompanion
   final Value<bool> notifShoppingEnabled;
   final Value<int> notifShoppingWeekday;
   final Value<int> notifExpiryDaysBefore;
+  final Value<String> sex;
+  final Value<int> age;
+  final Value<double> heightCm;
+  final Value<double> weightKg;
+  final Value<double?> bodyFatPercent;
+  final Value<bool> useKatchMcArdle;
+  final Value<String> activityLevel;
+  final Value<int> gymWorkoutsPerWeek;
+  final Value<String> fitnessGoal;
+  final Value<double> weeklyRateKg;
+  final Value<bool> profileConfigured;
+  final Value<int?> targetDailyCarbs;
+  final Value<int?> targetDailyFat;
+  final Value<bool> macroOverrideEnabled;
+  final Value<String> mealDistributionJson;
+  final Value<String?> postWorkoutMealType;
+  final Value<String> eatingStyle;
+  final Value<String> preferredFoodGroupsJson;
+  final Value<String> dislikedCategoriesJson;
+  final Value<String> boostedTagsJson;
+  final Value<String> penalizedTagsJson;
   const UserPreferencesTableCompanion({
     this.id = const Value.absent(),
     this.householdSize = const Value.absent(),
@@ -6060,6 +7151,27 @@ class UserPreferencesTableCompanion
     this.notifShoppingEnabled = const Value.absent(),
     this.notifShoppingWeekday = const Value.absent(),
     this.notifExpiryDaysBefore = const Value.absent(),
+    this.sex = const Value.absent(),
+    this.age = const Value.absent(),
+    this.heightCm = const Value.absent(),
+    this.weightKg = const Value.absent(),
+    this.bodyFatPercent = const Value.absent(),
+    this.useKatchMcArdle = const Value.absent(),
+    this.activityLevel = const Value.absent(),
+    this.gymWorkoutsPerWeek = const Value.absent(),
+    this.fitnessGoal = const Value.absent(),
+    this.weeklyRateKg = const Value.absent(),
+    this.profileConfigured = const Value.absent(),
+    this.targetDailyCarbs = const Value.absent(),
+    this.targetDailyFat = const Value.absent(),
+    this.macroOverrideEnabled = const Value.absent(),
+    this.mealDistributionJson = const Value.absent(),
+    this.postWorkoutMealType = const Value.absent(),
+    this.eatingStyle = const Value.absent(),
+    this.preferredFoodGroupsJson = const Value.absent(),
+    this.dislikedCategoriesJson = const Value.absent(),
+    this.boostedTagsJson = const Value.absent(),
+    this.penalizedTagsJson = const Value.absent(),
   });
   UserPreferencesTableCompanion.insert({
     this.id = const Value.absent(),
@@ -6084,6 +7196,27 @@ class UserPreferencesTableCompanion
     this.notifShoppingEnabled = const Value.absent(),
     this.notifShoppingWeekday = const Value.absent(),
     this.notifExpiryDaysBefore = const Value.absent(),
+    this.sex = const Value.absent(),
+    this.age = const Value.absent(),
+    this.heightCm = const Value.absent(),
+    this.weightKg = const Value.absent(),
+    this.bodyFatPercent = const Value.absent(),
+    this.useKatchMcArdle = const Value.absent(),
+    this.activityLevel = const Value.absent(),
+    this.gymWorkoutsPerWeek = const Value.absent(),
+    this.fitnessGoal = const Value.absent(),
+    this.weeklyRateKg = const Value.absent(),
+    this.profileConfigured = const Value.absent(),
+    this.targetDailyCarbs = const Value.absent(),
+    this.targetDailyFat = const Value.absent(),
+    this.macroOverrideEnabled = const Value.absent(),
+    this.mealDistributionJson = const Value.absent(),
+    this.postWorkoutMealType = const Value.absent(),
+    this.eatingStyle = const Value.absent(),
+    this.preferredFoodGroupsJson = const Value.absent(),
+    this.dislikedCategoriesJson = const Value.absent(),
+    this.boostedTagsJson = const Value.absent(),
+    this.penalizedTagsJson = const Value.absent(),
   });
   static Insertable<UserPreferencesTableData> custom({
     Expression<int>? id,
@@ -6108,6 +7241,27 @@ class UserPreferencesTableCompanion
     Expression<bool>? notifShoppingEnabled,
     Expression<int>? notifShoppingWeekday,
     Expression<int>? notifExpiryDaysBefore,
+    Expression<String>? sex,
+    Expression<int>? age,
+    Expression<double>? heightCm,
+    Expression<double>? weightKg,
+    Expression<double>? bodyFatPercent,
+    Expression<bool>? useKatchMcArdle,
+    Expression<String>? activityLevel,
+    Expression<int>? gymWorkoutsPerWeek,
+    Expression<String>? fitnessGoal,
+    Expression<double>? weeklyRateKg,
+    Expression<bool>? profileConfigured,
+    Expression<int>? targetDailyCarbs,
+    Expression<int>? targetDailyFat,
+    Expression<bool>? macroOverrideEnabled,
+    Expression<String>? mealDistributionJson,
+    Expression<String>? postWorkoutMealType,
+    Expression<String>? eatingStyle,
+    Expression<String>? preferredFoodGroupsJson,
+    Expression<String>? dislikedCategoriesJson,
+    Expression<String>? boostedTagsJson,
+    Expression<String>? penalizedTagsJson,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -6148,6 +7302,33 @@ class UserPreferencesTableCompanion
         'notif_shopping_weekday': notifShoppingWeekday,
       if (notifExpiryDaysBefore != null)
         'notif_expiry_days_before': notifExpiryDaysBefore,
+      if (sex != null) 'sex': sex,
+      if (age != null) 'age': age,
+      if (heightCm != null) 'height_cm': heightCm,
+      if (weightKg != null) 'weight_kg': weightKg,
+      if (bodyFatPercent != null) 'body_fat_percent': bodyFatPercent,
+      if (useKatchMcArdle != null) 'use_katch_mc_ardle': useKatchMcArdle,
+      if (activityLevel != null) 'activity_level': activityLevel,
+      if (gymWorkoutsPerWeek != null)
+        'gym_workouts_per_week': gymWorkoutsPerWeek,
+      if (fitnessGoal != null) 'fitness_goal': fitnessGoal,
+      if (weeklyRateKg != null) 'weekly_rate_kg': weeklyRateKg,
+      if (profileConfigured != null) 'profile_configured': profileConfigured,
+      if (targetDailyCarbs != null) 'target_daily_carbs': targetDailyCarbs,
+      if (targetDailyFat != null) 'target_daily_fat': targetDailyFat,
+      if (macroOverrideEnabled != null)
+        'macro_override_enabled': macroOverrideEnabled,
+      if (mealDistributionJson != null)
+        'meal_distribution_json': mealDistributionJson,
+      if (postWorkoutMealType != null)
+        'post_workout_meal_type': postWorkoutMealType,
+      if (eatingStyle != null) 'eating_style': eatingStyle,
+      if (preferredFoodGroupsJson != null)
+        'preferred_food_groups_json': preferredFoodGroupsJson,
+      if (dislikedCategoriesJson != null)
+        'disliked_categories_json': dislikedCategoriesJson,
+      if (boostedTagsJson != null) 'boosted_tags_json': boostedTagsJson,
+      if (penalizedTagsJson != null) 'penalized_tags_json': penalizedTagsJson,
     });
   }
 
@@ -6174,6 +7355,27 @@ class UserPreferencesTableCompanion
     Value<bool>? notifShoppingEnabled,
     Value<int>? notifShoppingWeekday,
     Value<int>? notifExpiryDaysBefore,
+    Value<String>? sex,
+    Value<int>? age,
+    Value<double>? heightCm,
+    Value<double>? weightKg,
+    Value<double?>? bodyFatPercent,
+    Value<bool>? useKatchMcArdle,
+    Value<String>? activityLevel,
+    Value<int>? gymWorkoutsPerWeek,
+    Value<String>? fitnessGoal,
+    Value<double>? weeklyRateKg,
+    Value<bool>? profileConfigured,
+    Value<int?>? targetDailyCarbs,
+    Value<int?>? targetDailyFat,
+    Value<bool>? macroOverrideEnabled,
+    Value<String>? mealDistributionJson,
+    Value<String?>? postWorkoutMealType,
+    Value<String>? eatingStyle,
+    Value<String>? preferredFoodGroupsJson,
+    Value<String>? dislikedCategoriesJson,
+    Value<String>? boostedTagsJson,
+    Value<String>? penalizedTagsJson,
   }) {
     return UserPreferencesTableCompanion(
       id: id ?? this.id,
@@ -6204,6 +7406,29 @@ class UserPreferencesTableCompanion
       notifShoppingWeekday: notifShoppingWeekday ?? this.notifShoppingWeekday,
       notifExpiryDaysBefore:
           notifExpiryDaysBefore ?? this.notifExpiryDaysBefore,
+      sex: sex ?? this.sex,
+      age: age ?? this.age,
+      heightCm: heightCm ?? this.heightCm,
+      weightKg: weightKg ?? this.weightKg,
+      bodyFatPercent: bodyFatPercent ?? this.bodyFatPercent,
+      useKatchMcArdle: useKatchMcArdle ?? this.useKatchMcArdle,
+      activityLevel: activityLevel ?? this.activityLevel,
+      gymWorkoutsPerWeek: gymWorkoutsPerWeek ?? this.gymWorkoutsPerWeek,
+      fitnessGoal: fitnessGoal ?? this.fitnessGoal,
+      weeklyRateKg: weeklyRateKg ?? this.weeklyRateKg,
+      profileConfigured: profileConfigured ?? this.profileConfigured,
+      targetDailyCarbs: targetDailyCarbs ?? this.targetDailyCarbs,
+      targetDailyFat: targetDailyFat ?? this.targetDailyFat,
+      macroOverrideEnabled: macroOverrideEnabled ?? this.macroOverrideEnabled,
+      mealDistributionJson: mealDistributionJson ?? this.mealDistributionJson,
+      postWorkoutMealType: postWorkoutMealType ?? this.postWorkoutMealType,
+      eatingStyle: eatingStyle ?? this.eatingStyle,
+      preferredFoodGroupsJson:
+          preferredFoodGroupsJson ?? this.preferredFoodGroupsJson,
+      dislikedCategoriesJson:
+          dislikedCategoriesJson ?? this.dislikedCategoriesJson,
+      boostedTagsJson: boostedTagsJson ?? this.boostedTagsJson,
+      penalizedTagsJson: penalizedTagsJson ?? this.penalizedTagsJson,
     );
   }
 
@@ -6298,6 +7523,79 @@ class UserPreferencesTableCompanion
         notifExpiryDaysBefore.value,
       );
     }
+    if (sex.present) {
+      map['sex'] = Variable<String>(sex.value);
+    }
+    if (age.present) {
+      map['age'] = Variable<int>(age.value);
+    }
+    if (heightCm.present) {
+      map['height_cm'] = Variable<double>(heightCm.value);
+    }
+    if (weightKg.present) {
+      map['weight_kg'] = Variable<double>(weightKg.value);
+    }
+    if (bodyFatPercent.present) {
+      map['body_fat_percent'] = Variable<double>(bodyFatPercent.value);
+    }
+    if (useKatchMcArdle.present) {
+      map['use_katch_mc_ardle'] = Variable<bool>(useKatchMcArdle.value);
+    }
+    if (activityLevel.present) {
+      map['activity_level'] = Variable<String>(activityLevel.value);
+    }
+    if (gymWorkoutsPerWeek.present) {
+      map['gym_workouts_per_week'] = Variable<int>(gymWorkoutsPerWeek.value);
+    }
+    if (fitnessGoal.present) {
+      map['fitness_goal'] = Variable<String>(fitnessGoal.value);
+    }
+    if (weeklyRateKg.present) {
+      map['weekly_rate_kg'] = Variable<double>(weeklyRateKg.value);
+    }
+    if (profileConfigured.present) {
+      map['profile_configured'] = Variable<bool>(profileConfigured.value);
+    }
+    if (targetDailyCarbs.present) {
+      map['target_daily_carbs'] = Variable<int>(targetDailyCarbs.value);
+    }
+    if (targetDailyFat.present) {
+      map['target_daily_fat'] = Variable<int>(targetDailyFat.value);
+    }
+    if (macroOverrideEnabled.present) {
+      map['macro_override_enabled'] = Variable<bool>(
+        macroOverrideEnabled.value,
+      );
+    }
+    if (mealDistributionJson.present) {
+      map['meal_distribution_json'] = Variable<String>(
+        mealDistributionJson.value,
+      );
+    }
+    if (postWorkoutMealType.present) {
+      map['post_workout_meal_type'] = Variable<String>(
+        postWorkoutMealType.value,
+      );
+    }
+    if (eatingStyle.present) {
+      map['eating_style'] = Variable<String>(eatingStyle.value);
+    }
+    if (preferredFoodGroupsJson.present) {
+      map['preferred_food_groups_json'] = Variable<String>(
+        preferredFoodGroupsJson.value,
+      );
+    }
+    if (dislikedCategoriesJson.present) {
+      map['disliked_categories_json'] = Variable<String>(
+        dislikedCategoriesJson.value,
+      );
+    }
+    if (boostedTagsJson.present) {
+      map['boosted_tags_json'] = Variable<String>(boostedTagsJson.value);
+    }
+    if (penalizedTagsJson.present) {
+      map['penalized_tags_json'] = Variable<String>(penalizedTagsJson.value);
+    }
     return map;
   }
 
@@ -6325,7 +7623,28 @@ class UserPreferencesTableCompanion
           ..write('notifDefrostEnabled: $notifDefrostEnabled, ')
           ..write('notifShoppingEnabled: $notifShoppingEnabled, ')
           ..write('notifShoppingWeekday: $notifShoppingWeekday, ')
-          ..write('notifExpiryDaysBefore: $notifExpiryDaysBefore')
+          ..write('notifExpiryDaysBefore: $notifExpiryDaysBefore, ')
+          ..write('sex: $sex, ')
+          ..write('age: $age, ')
+          ..write('heightCm: $heightCm, ')
+          ..write('weightKg: $weightKg, ')
+          ..write('bodyFatPercent: $bodyFatPercent, ')
+          ..write('useKatchMcArdle: $useKatchMcArdle, ')
+          ..write('activityLevel: $activityLevel, ')
+          ..write('gymWorkoutsPerWeek: $gymWorkoutsPerWeek, ')
+          ..write('fitnessGoal: $fitnessGoal, ')
+          ..write('weeklyRateKg: $weeklyRateKg, ')
+          ..write('profileConfigured: $profileConfigured, ')
+          ..write('targetDailyCarbs: $targetDailyCarbs, ')
+          ..write('targetDailyFat: $targetDailyFat, ')
+          ..write('macroOverrideEnabled: $macroOverrideEnabled, ')
+          ..write('mealDistributionJson: $mealDistributionJson, ')
+          ..write('postWorkoutMealType: $postWorkoutMealType, ')
+          ..write('eatingStyle: $eatingStyle, ')
+          ..write('preferredFoodGroupsJson: $preferredFoodGroupsJson, ')
+          ..write('dislikedCategoriesJson: $dislikedCategoriesJson, ')
+          ..write('boostedTagsJson: $boostedTagsJson, ')
+          ..write('penalizedTagsJson: $penalizedTagsJson')
           ..write(')'))
         .toString();
   }
@@ -6683,6 +8002,363 @@ class CookingHistoryEntriesCompanion
   }
 }
 
+class $WeightLogsTable extends WeightLogs
+    with TableInfo<$WeightLogsTable, WeightLog> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WeightLogsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<DateTime> date = GeneratedColumn<DateTime>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _weightKgMeta = const VerificationMeta(
+    'weightKg',
+  );
+  @override
+  late final GeneratedColumn<double> weightKg = GeneratedColumn<double>(
+    'weight_kg',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bodyFatPercentMeta = const VerificationMeta(
+    'bodyFatPercent',
+  );
+  @override
+  late final GeneratedColumn<double> bodyFatPercent = GeneratedColumn<double>(
+    'body_fat_percent',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    date,
+    weightKg,
+    bodyFatPercent,
+    notes,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'weight_logs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WeightLog> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('weight_kg')) {
+      context.handle(
+        _weightKgMeta,
+        weightKg.isAcceptableOrUnknown(data['weight_kg']!, _weightKgMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_weightKgMeta);
+    }
+    if (data.containsKey('body_fat_percent')) {
+      context.handle(
+        _bodyFatPercentMeta,
+        bodyFatPercent.isAcceptableOrUnknown(
+          data['body_fat_percent']!,
+          _bodyFatPercentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  WeightLog map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WeightLog(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}date'],
+      )!,
+      weightKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}weight_kg'],
+      )!,
+      bodyFatPercent: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}body_fat_percent'],
+      ),
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+    );
+  }
+
+  @override
+  $WeightLogsTable createAlias(String alias) {
+    return $WeightLogsTable(attachedDatabase, alias);
+  }
+}
+
+class WeightLog extends DataClass implements Insertable<WeightLog> {
+  final int id;
+  final DateTime date;
+  final double weightKg;
+  final double? bodyFatPercent;
+  final String? notes;
+  const WeightLog({
+    required this.id,
+    required this.date,
+    required this.weightKg,
+    this.bodyFatPercent,
+    this.notes,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['date'] = Variable<DateTime>(date);
+    map['weight_kg'] = Variable<double>(weightKg);
+    if (!nullToAbsent || bodyFatPercent != null) {
+      map['body_fat_percent'] = Variable<double>(bodyFatPercent);
+    }
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    return map;
+  }
+
+  WeightLogsCompanion toCompanion(bool nullToAbsent) {
+    return WeightLogsCompanion(
+      id: Value(id),
+      date: Value(date),
+      weightKg: Value(weightKg),
+      bodyFatPercent: bodyFatPercent == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bodyFatPercent),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+    );
+  }
+
+  factory WeightLog.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WeightLog(
+      id: serializer.fromJson<int>(json['id']),
+      date: serializer.fromJson<DateTime>(json['date']),
+      weightKg: serializer.fromJson<double>(json['weightKg']),
+      bodyFatPercent: serializer.fromJson<double?>(json['bodyFatPercent']),
+      notes: serializer.fromJson<String?>(json['notes']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'date': serializer.toJson<DateTime>(date),
+      'weightKg': serializer.toJson<double>(weightKg),
+      'bodyFatPercent': serializer.toJson<double?>(bodyFatPercent),
+      'notes': serializer.toJson<String?>(notes),
+    };
+  }
+
+  WeightLog copyWith({
+    int? id,
+    DateTime? date,
+    double? weightKg,
+    Value<double?> bodyFatPercent = const Value.absent(),
+    Value<String?> notes = const Value.absent(),
+  }) => WeightLog(
+    id: id ?? this.id,
+    date: date ?? this.date,
+    weightKg: weightKg ?? this.weightKg,
+    bodyFatPercent: bodyFatPercent.present
+        ? bodyFatPercent.value
+        : this.bodyFatPercent,
+    notes: notes.present ? notes.value : this.notes,
+  );
+  WeightLog copyWithCompanion(WeightLogsCompanion data) {
+    return WeightLog(
+      id: data.id.present ? data.id.value : this.id,
+      date: data.date.present ? data.date.value : this.date,
+      weightKg: data.weightKg.present ? data.weightKg.value : this.weightKg,
+      bodyFatPercent: data.bodyFatPercent.present
+          ? data.bodyFatPercent.value
+          : this.bodyFatPercent,
+      notes: data.notes.present ? data.notes.value : this.notes,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WeightLog(')
+          ..write('id: $id, ')
+          ..write('date: $date, ')
+          ..write('weightKg: $weightKg, ')
+          ..write('bodyFatPercent: $bodyFatPercent, ')
+          ..write('notes: $notes')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, date, weightKg, bodyFatPercent, notes);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WeightLog &&
+          other.id == this.id &&
+          other.date == this.date &&
+          other.weightKg == this.weightKg &&
+          other.bodyFatPercent == this.bodyFatPercent &&
+          other.notes == this.notes);
+}
+
+class WeightLogsCompanion extends UpdateCompanion<WeightLog> {
+  final Value<int> id;
+  final Value<DateTime> date;
+  final Value<double> weightKg;
+  final Value<double?> bodyFatPercent;
+  final Value<String?> notes;
+  const WeightLogsCompanion({
+    this.id = const Value.absent(),
+    this.date = const Value.absent(),
+    this.weightKg = const Value.absent(),
+    this.bodyFatPercent = const Value.absent(),
+    this.notes = const Value.absent(),
+  });
+  WeightLogsCompanion.insert({
+    this.id = const Value.absent(),
+    required DateTime date,
+    required double weightKg,
+    this.bodyFatPercent = const Value.absent(),
+    this.notes = const Value.absent(),
+  }) : date = Value(date),
+       weightKg = Value(weightKg);
+  static Insertable<WeightLog> custom({
+    Expression<int>? id,
+    Expression<DateTime>? date,
+    Expression<double>? weightKg,
+    Expression<double>? bodyFatPercent,
+    Expression<String>? notes,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (date != null) 'date': date,
+      if (weightKg != null) 'weight_kg': weightKg,
+      if (bodyFatPercent != null) 'body_fat_percent': bodyFatPercent,
+      if (notes != null) 'notes': notes,
+    });
+  }
+
+  WeightLogsCompanion copyWith({
+    Value<int>? id,
+    Value<DateTime>? date,
+    Value<double>? weightKg,
+    Value<double?>? bodyFatPercent,
+    Value<String?>? notes,
+  }) {
+    return WeightLogsCompanion(
+      id: id ?? this.id,
+      date: date ?? this.date,
+      weightKg: weightKg ?? this.weightKg,
+      bodyFatPercent: bodyFatPercent ?? this.bodyFatPercent,
+      notes: notes ?? this.notes,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (date.present) {
+      map['date'] = Variable<DateTime>(date.value);
+    }
+    if (weightKg.present) {
+      map['weight_kg'] = Variable<double>(weightKg.value);
+    }
+    if (bodyFatPercent.present) {
+      map['body_fat_percent'] = Variable<double>(bodyFatPercent.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WeightLogsCompanion(')
+          ..write('id: $id, ')
+          ..write('date: $date, ')
+          ..write('weightKg: $weightKg, ')
+          ..write('bodyFatPercent: $bodyFatPercent, ')
+          ..write('notes: $notes')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -6698,6 +8374,47 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $UserPreferencesTableTable(this);
   late final $CookingHistoryEntriesTable cookingHistoryEntries =
       $CookingHistoryEntriesTable(this);
+  late final $WeightLogsTable weightLogs = $WeightLogsTable(this);
+  late final Index idxRecipesBlockedFav = Index(
+    'idx_recipes_blocked_fav',
+    'CREATE INDEX idx_recipes_blocked_fav ON recipes (is_blocked, is_favorite)',
+  );
+  late final Index idxRecipesCuisine = Index(
+    'idx_recipes_cuisine',
+    'CREATE INDEX idx_recipes_cuisine ON recipes (cuisine)',
+  );
+  late final Index idxRecipesCategory = Index(
+    'idx_recipes_category',
+    'CREATE INDEX idx_recipes_category ON recipes (image_category)',
+  );
+  late final Index idxRecipesNutrition = Index(
+    'idx_recipes_nutrition',
+    'CREATE INDEX idx_recipes_nutrition ON recipes (kcal_per_serving, protein_per_serving)',
+  );
+  late final Index idxRecipeIngsRecipe = Index(
+    'idx_recipe_ings_recipe',
+    'CREATE INDEX idx_recipe_ings_recipe ON recipe_ingredients (recipe_id)',
+  );
+  late final Index idxRecipeIngsIngredient = Index(
+    'idx_recipe_ings_ingredient',
+    'CREATE INDEX idx_recipe_ings_ingredient ON recipe_ingredients (ingredient_id)',
+  );
+  late final Index idxPlannedMealsPlan = Index(
+    'idx_planned_meals_plan',
+    'CREATE INDEX idx_planned_meals_plan ON planned_meals (meal_plan_id)',
+  );
+  late final Index idxPlannedMealsDate = Index(
+    'idx_planned_meals_date',
+    'CREATE INDEX idx_planned_meals_date ON planned_meals (date)',
+  );
+  late final Index idxShoppingItemsPlan = Index(
+    'idx_shopping_items_plan',
+    'CREATE INDEX idx_shopping_items_plan ON shopping_items (meal_plan_id)',
+  );
+  late final Index idxWeightLogsDate = Index(
+    'idx_weight_logs_date',
+    'CREATE INDEX idx_weight_logs_date ON weight_logs (date)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6712,6 +8429,17 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     pantryItems,
     userPreferencesTable,
     cookingHistoryEntries,
+    weightLogs,
+    idxRecipesBlockedFav,
+    idxRecipesCuisine,
+    idxRecipesCategory,
+    idxRecipesNutrition,
+    idxRecipeIngsRecipe,
+    idxRecipeIngsIngredient,
+    idxPlannedMealsPlan,
+    idxPlannedMealsDate,
+    idxShoppingItemsPlan,
+    idxWeightLogsDate,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -6794,6 +8522,9 @@ typedef $$RecipesTableCreateCompanionBuilder = RecipesCompanion Function({
   Value<DateTime?> lastCookedAt,
   Value<String?> sourceUrl,
   Value<DateTime> createdAt,
+  Value<String> fitnessTagsJson,
+  Value<String> foodGroupsJson,
+  Value<int> seedVersion,
   Value<int> rowid,
 });
 typedef $$RecipesTableUpdateCompanionBuilder = RecipesCompanion Function({
@@ -6823,6 +8554,9 @@ typedef $$RecipesTableUpdateCompanionBuilder = RecipesCompanion Function({
   Value<DateTime?> lastCookedAt,
   Value<String?> sourceUrl,
   Value<DateTime> createdAt,
+  Value<String> fitnessTagsJson,
+  Value<String> foodGroupsJson,
+  Value<int> seedVersion,
   Value<int> rowid,
 });
 
@@ -7031,6 +8765,21 @@ class $$RecipesTableFilterComposer
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fitnessTagsJson => $composableBuilder(
+    column: $table.fitnessTagsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get foodGroupsJson => $composableBuilder(
+    column: $table.foodGroupsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get seedVersion => $composableBuilder(
+    column: $table.seedVersion,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7249,6 +8998,21 @@ class $$RecipesTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get fitnessTagsJson => $composableBuilder(
+    column: $table.fitnessTagsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get foodGroupsJson => $composableBuilder(
+    column: $table.foodGroupsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get seedVersion => $composableBuilder(
+    column: $table.seedVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$RecipesTableAnnotationComposer
@@ -7369,6 +9133,21 @@ class $$RecipesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get fitnessTagsJson => $composableBuilder(
+    column: $table.fitnessTagsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get foodGroupsJson => $composableBuilder(
+    column: $table.foodGroupsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get seedVersion => $composableBuilder(
+    column: $table.seedVersion,
+    builder: (column) => column,
+  );
 
   Expression<T> recipeIngredientsRefs<T extends Object>(
     Expression<T> Function($$RecipeIngredientsTableAnnotationComposer a) f,
@@ -7506,6 +9285,9 @@ class $$RecipesTableTableManager
                 Value<DateTime?> lastCookedAt = const Value.absent(),
                 Value<String?> sourceUrl = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<String> fitnessTagsJson = const Value.absent(),
+                Value<String> foodGroupsJson = const Value.absent(),
+                Value<int> seedVersion = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RecipesCompanion(
                 id: id,
@@ -7534,6 +9316,9 @@ class $$RecipesTableTableManager
                 lastCookedAt: lastCookedAt,
                 sourceUrl: sourceUrl,
                 createdAt: createdAt,
+                fitnessTagsJson: fitnessTagsJson,
+                foodGroupsJson: foodGroupsJson,
+                seedVersion: seedVersion,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7564,6 +9349,9 @@ class $$RecipesTableTableManager
                 Value<DateTime?> lastCookedAt = const Value.absent(),
                 Value<String?> sourceUrl = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<String> fitnessTagsJson = const Value.absent(),
+                Value<String> foodGroupsJson = const Value.absent(),
+                Value<int> seedVersion = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RecipesCompanion.insert(
                 id: id,
@@ -7592,6 +9380,9 @@ class $$RecipesTableTableManager
                 lastCookedAt: lastCookedAt,
                 sourceUrl: sourceUrl,
                 createdAt: createdAt,
+                fitnessTagsJson: fitnessTagsJson,
+                foodGroupsJson: foodGroupsJson,
+                seedVersion: seedVersion,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -9175,6 +10966,7 @@ typedef $$PlannedMealsTableCreateCompanionBuilder =
       Value<bool> isLeftover,
       Value<String?> sourcePlannedMealId,
       Value<int> sortOrder,
+      Value<double> servingsScale,
       Value<int> rowid,
     });
 typedef $$PlannedMealsTableUpdateCompanionBuilder =
@@ -9191,6 +10983,7 @@ typedef $$PlannedMealsTableUpdateCompanionBuilder =
       Value<bool> isLeftover,
       Value<String?> sourcePlannedMealId,
       Value<int> sortOrder,
+      Value<double> servingsScale,
       Value<int> rowid,
     });
 
@@ -9289,6 +11082,11 @@ class $$PlannedMealsTableFilterComposer
 
   ColumnFilters<int> get sortOrder => $composableBuilder(
     column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get servingsScale => $composableBuilder(
+    column: $table.servingsScale,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9398,6 +11196,11 @@ class $$PlannedMealsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get servingsScale => $composableBuilder(
+    column: $table.servingsScale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$MealPlansTableOrderingComposer get mealPlanId {
     final $$MealPlansTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -9490,6 +11293,11 @@ class $$PlannedMealsTableAnnotationComposer
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
 
+  GeneratedColumn<double> get servingsScale => $composableBuilder(
+    column: $table.servingsScale,
+    builder: (column) => column,
+  );
+
   $$MealPlansTableAnnotationComposer get mealPlanId {
     final $$MealPlansTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -9577,6 +11385,7 @@ class $$PlannedMealsTableTableManager
                 Value<bool> isLeftover = const Value.absent(),
                 Value<String?> sourcePlannedMealId = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<double> servingsScale = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PlannedMealsCompanion(
                 id: id,
@@ -9591,6 +11400,7 @@ class $$PlannedMealsTableTableManager
                 isLeftover: isLeftover,
                 sourcePlannedMealId: sourcePlannedMealId,
                 sortOrder: sortOrder,
+                servingsScale: servingsScale,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -9607,6 +11417,7 @@ class $$PlannedMealsTableTableManager
                 Value<bool> isLeftover = const Value.absent(),
                 Value<String?> sourcePlannedMealId = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<double> servingsScale = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PlannedMealsCompanion.insert(
                 id: id,
@@ -9621,6 +11432,7 @@ class $$PlannedMealsTableTableManager
                 isLeftover: isLeftover,
                 sourcePlannedMealId: sourcePlannedMealId,
                 sortOrder: sortOrder,
+                servingsScale: servingsScale,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -10679,6 +12491,27 @@ typedef $$UserPreferencesTableTableCreateCompanionBuilder =
       Value<bool> notifShoppingEnabled,
       Value<int> notifShoppingWeekday,
       Value<int> notifExpiryDaysBefore,
+      Value<String> sex,
+      Value<int> age,
+      Value<double> heightCm,
+      Value<double> weightKg,
+      Value<double?> bodyFatPercent,
+      Value<bool> useKatchMcArdle,
+      Value<String> activityLevel,
+      Value<int> gymWorkoutsPerWeek,
+      Value<String> fitnessGoal,
+      Value<double> weeklyRateKg,
+      Value<bool> profileConfigured,
+      Value<int?> targetDailyCarbs,
+      Value<int?> targetDailyFat,
+      Value<bool> macroOverrideEnabled,
+      Value<String> mealDistributionJson,
+      Value<String?> postWorkoutMealType,
+      Value<String> eatingStyle,
+      Value<String> preferredFoodGroupsJson,
+      Value<String> dislikedCategoriesJson,
+      Value<String> boostedTagsJson,
+      Value<String> penalizedTagsJson,
     });
 typedef $$UserPreferencesTableTableUpdateCompanionBuilder =
     UserPreferencesTableCompanion Function({
@@ -10704,6 +12537,27 @@ typedef $$UserPreferencesTableTableUpdateCompanionBuilder =
       Value<bool> notifShoppingEnabled,
       Value<int> notifShoppingWeekday,
       Value<int> notifExpiryDaysBefore,
+      Value<String> sex,
+      Value<int> age,
+      Value<double> heightCm,
+      Value<double> weightKg,
+      Value<double?> bodyFatPercent,
+      Value<bool> useKatchMcArdle,
+      Value<String> activityLevel,
+      Value<int> gymWorkoutsPerWeek,
+      Value<String> fitnessGoal,
+      Value<double> weeklyRateKg,
+      Value<bool> profileConfigured,
+      Value<int?> targetDailyCarbs,
+      Value<int?> targetDailyFat,
+      Value<bool> macroOverrideEnabled,
+      Value<String> mealDistributionJson,
+      Value<String?> postWorkoutMealType,
+      Value<String> eatingStyle,
+      Value<String> preferredFoodGroupsJson,
+      Value<String> dislikedCategoriesJson,
+      Value<String> boostedTagsJson,
+      Value<String> penalizedTagsJson,
     });
 
 class $$UserPreferencesTableTableFilterComposer
@@ -10822,6 +12676,111 @@ class $$UserPreferencesTableTableFilterComposer
 
   ColumnFilters<int> get notifExpiryDaysBefore => $composableBuilder(
     column: $table.notifExpiryDaysBefore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sex => $composableBuilder(
+    column: $table.sex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get age => $composableBuilder(
+    column: $table.age,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get heightCm => $composableBuilder(
+    column: $table.heightCm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get weightKg => $composableBuilder(
+    column: $table.weightKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get bodyFatPercent => $composableBuilder(
+    column: $table.bodyFatPercent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get useKatchMcArdle => $composableBuilder(
+    column: $table.useKatchMcArdle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get activityLevel => $composableBuilder(
+    column: $table.activityLevel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get gymWorkoutsPerWeek => $composableBuilder(
+    column: $table.gymWorkoutsPerWeek,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fitnessGoal => $composableBuilder(
+    column: $table.fitnessGoal,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get weeklyRateKg => $composableBuilder(
+    column: $table.weeklyRateKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get profileConfigured => $composableBuilder(
+    column: $table.profileConfigured,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get targetDailyCarbs => $composableBuilder(
+    column: $table.targetDailyCarbs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get targetDailyFat => $composableBuilder(
+    column: $table.targetDailyFat,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get macroOverrideEnabled => $composableBuilder(
+    column: $table.macroOverrideEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mealDistributionJson => $composableBuilder(
+    column: $table.mealDistributionJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get postWorkoutMealType => $composableBuilder(
+    column: $table.postWorkoutMealType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get eatingStyle => $composableBuilder(
+    column: $table.eatingStyle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get preferredFoodGroupsJson => $composableBuilder(
+    column: $table.preferredFoodGroupsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dislikedCategoriesJson => $composableBuilder(
+    column: $table.dislikedCategoriesJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get boostedTagsJson => $composableBuilder(
+    column: $table.boostedTagsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get penalizedTagsJson => $composableBuilder(
+    column: $table.penalizedTagsJson,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -10944,6 +12903,111 @@ class $$UserPreferencesTableTableOrderingComposer
     column: $table.notifExpiryDaysBefore,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get sex => $composableBuilder(
+    column: $table.sex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get age => $composableBuilder(
+    column: $table.age,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get heightCm => $composableBuilder(
+    column: $table.heightCm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get weightKg => $composableBuilder(
+    column: $table.weightKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get bodyFatPercent => $composableBuilder(
+    column: $table.bodyFatPercent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get useKatchMcArdle => $composableBuilder(
+    column: $table.useKatchMcArdle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get activityLevel => $composableBuilder(
+    column: $table.activityLevel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get gymWorkoutsPerWeek => $composableBuilder(
+    column: $table.gymWorkoutsPerWeek,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fitnessGoal => $composableBuilder(
+    column: $table.fitnessGoal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get weeklyRateKg => $composableBuilder(
+    column: $table.weeklyRateKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get profileConfigured => $composableBuilder(
+    column: $table.profileConfigured,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get targetDailyCarbs => $composableBuilder(
+    column: $table.targetDailyCarbs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get targetDailyFat => $composableBuilder(
+    column: $table.targetDailyFat,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get macroOverrideEnabled => $composableBuilder(
+    column: $table.macroOverrideEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mealDistributionJson => $composableBuilder(
+    column: $table.mealDistributionJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get postWorkoutMealType => $composableBuilder(
+    column: $table.postWorkoutMealType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get eatingStyle => $composableBuilder(
+    column: $table.eatingStyle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get preferredFoodGroupsJson => $composableBuilder(
+    column: $table.preferredFoodGroupsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dislikedCategoriesJson => $composableBuilder(
+    column: $table.dislikedCategoriesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get boostedTagsJson => $composableBuilder(
+    column: $table.boostedTagsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get penalizedTagsJson => $composableBuilder(
+    column: $table.penalizedTagsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$UserPreferencesTableTableAnnotationComposer
@@ -11058,6 +13122,103 @@ class $$UserPreferencesTableTableAnnotationComposer
     column: $table.notifExpiryDaysBefore,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get sex =>
+      $composableBuilder(column: $table.sex, builder: (column) => column);
+
+  GeneratedColumn<int> get age =>
+      $composableBuilder(column: $table.age, builder: (column) => column);
+
+  GeneratedColumn<double> get heightCm =>
+      $composableBuilder(column: $table.heightCm, builder: (column) => column);
+
+  GeneratedColumn<double> get weightKg =>
+      $composableBuilder(column: $table.weightKg, builder: (column) => column);
+
+  GeneratedColumn<double> get bodyFatPercent => $composableBuilder(
+    column: $table.bodyFatPercent,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get useKatchMcArdle => $composableBuilder(
+    column: $table.useKatchMcArdle,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get activityLevel => $composableBuilder(
+    column: $table.activityLevel,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get gymWorkoutsPerWeek => $composableBuilder(
+    column: $table.gymWorkoutsPerWeek,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fitnessGoal => $composableBuilder(
+    column: $table.fitnessGoal,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get weeklyRateKg => $composableBuilder(
+    column: $table.weeklyRateKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get profileConfigured => $composableBuilder(
+    column: $table.profileConfigured,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get targetDailyCarbs => $composableBuilder(
+    column: $table.targetDailyCarbs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get targetDailyFat => $composableBuilder(
+    column: $table.targetDailyFat,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get macroOverrideEnabled => $composableBuilder(
+    column: $table.macroOverrideEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get mealDistributionJson => $composableBuilder(
+    column: $table.mealDistributionJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get postWorkoutMealType => $composableBuilder(
+    column: $table.postWorkoutMealType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get eatingStyle => $composableBuilder(
+    column: $table.eatingStyle,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get preferredFoodGroupsJson => $composableBuilder(
+    column: $table.preferredFoodGroupsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get dislikedCategoriesJson => $composableBuilder(
+    column: $table.dislikedCategoriesJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get boostedTagsJson => $composableBuilder(
+    column: $table.boostedTagsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get penalizedTagsJson => $composableBuilder(
+    column: $table.penalizedTagsJson,
+    builder: (column) => column,
+  );
 }
 
 class $$UserPreferencesTableTableTableManager
@@ -11125,6 +13286,27 @@ class $$UserPreferencesTableTableTableManager
                 Value<bool> notifShoppingEnabled = const Value.absent(),
                 Value<int> notifShoppingWeekday = const Value.absent(),
                 Value<int> notifExpiryDaysBefore = const Value.absent(),
+                Value<String> sex = const Value.absent(),
+                Value<int> age = const Value.absent(),
+                Value<double> heightCm = const Value.absent(),
+                Value<double> weightKg = const Value.absent(),
+                Value<double?> bodyFatPercent = const Value.absent(),
+                Value<bool> useKatchMcArdle = const Value.absent(),
+                Value<String> activityLevel = const Value.absent(),
+                Value<int> gymWorkoutsPerWeek = const Value.absent(),
+                Value<String> fitnessGoal = const Value.absent(),
+                Value<double> weeklyRateKg = const Value.absent(),
+                Value<bool> profileConfigured = const Value.absent(),
+                Value<int?> targetDailyCarbs = const Value.absent(),
+                Value<int?> targetDailyFat = const Value.absent(),
+                Value<bool> macroOverrideEnabled = const Value.absent(),
+                Value<String> mealDistributionJson = const Value.absent(),
+                Value<String?> postWorkoutMealType = const Value.absent(),
+                Value<String> eatingStyle = const Value.absent(),
+                Value<String> preferredFoodGroupsJson = const Value.absent(),
+                Value<String> dislikedCategoriesJson = const Value.absent(),
+                Value<String> boostedTagsJson = const Value.absent(),
+                Value<String> penalizedTagsJson = const Value.absent(),
               }) => UserPreferencesTableCompanion(
                 id: id,
                 householdSize: householdSize,
@@ -11148,6 +13330,27 @@ class $$UserPreferencesTableTableTableManager
                 notifShoppingEnabled: notifShoppingEnabled,
                 notifShoppingWeekday: notifShoppingWeekday,
                 notifExpiryDaysBefore: notifExpiryDaysBefore,
+                sex: sex,
+                age: age,
+                heightCm: heightCm,
+                weightKg: weightKg,
+                bodyFatPercent: bodyFatPercent,
+                useKatchMcArdle: useKatchMcArdle,
+                activityLevel: activityLevel,
+                gymWorkoutsPerWeek: gymWorkoutsPerWeek,
+                fitnessGoal: fitnessGoal,
+                weeklyRateKg: weeklyRateKg,
+                profileConfigured: profileConfigured,
+                targetDailyCarbs: targetDailyCarbs,
+                targetDailyFat: targetDailyFat,
+                macroOverrideEnabled: macroOverrideEnabled,
+                mealDistributionJson: mealDistributionJson,
+                postWorkoutMealType: postWorkoutMealType,
+                eatingStyle: eatingStyle,
+                preferredFoodGroupsJson: preferredFoodGroupsJson,
+                dislikedCategoriesJson: dislikedCategoriesJson,
+                boostedTagsJson: boostedTagsJson,
+                penalizedTagsJson: penalizedTagsJson,
               ),
           createCompanionCallback:
               ({
@@ -11173,6 +13376,27 @@ class $$UserPreferencesTableTableTableManager
                 Value<bool> notifShoppingEnabled = const Value.absent(),
                 Value<int> notifShoppingWeekday = const Value.absent(),
                 Value<int> notifExpiryDaysBefore = const Value.absent(),
+                Value<String> sex = const Value.absent(),
+                Value<int> age = const Value.absent(),
+                Value<double> heightCm = const Value.absent(),
+                Value<double> weightKg = const Value.absent(),
+                Value<double?> bodyFatPercent = const Value.absent(),
+                Value<bool> useKatchMcArdle = const Value.absent(),
+                Value<String> activityLevel = const Value.absent(),
+                Value<int> gymWorkoutsPerWeek = const Value.absent(),
+                Value<String> fitnessGoal = const Value.absent(),
+                Value<double> weeklyRateKg = const Value.absent(),
+                Value<bool> profileConfigured = const Value.absent(),
+                Value<int?> targetDailyCarbs = const Value.absent(),
+                Value<int?> targetDailyFat = const Value.absent(),
+                Value<bool> macroOverrideEnabled = const Value.absent(),
+                Value<String> mealDistributionJson = const Value.absent(),
+                Value<String?> postWorkoutMealType = const Value.absent(),
+                Value<String> eatingStyle = const Value.absent(),
+                Value<String> preferredFoodGroupsJson = const Value.absent(),
+                Value<String> dislikedCategoriesJson = const Value.absent(),
+                Value<String> boostedTagsJson = const Value.absent(),
+                Value<String> penalizedTagsJson = const Value.absent(),
               }) => UserPreferencesTableCompanion.insert(
                 id: id,
                 householdSize: householdSize,
@@ -11196,6 +13420,27 @@ class $$UserPreferencesTableTableTableManager
                 notifShoppingEnabled: notifShoppingEnabled,
                 notifShoppingWeekday: notifShoppingWeekday,
                 notifExpiryDaysBefore: notifExpiryDaysBefore,
+                sex: sex,
+                age: age,
+                heightCm: heightCm,
+                weightKg: weightKg,
+                bodyFatPercent: bodyFatPercent,
+                useKatchMcArdle: useKatchMcArdle,
+                activityLevel: activityLevel,
+                gymWorkoutsPerWeek: gymWorkoutsPerWeek,
+                fitnessGoal: fitnessGoal,
+                weeklyRateKg: weeklyRateKg,
+                profileConfigured: profileConfigured,
+                targetDailyCarbs: targetDailyCarbs,
+                targetDailyFat: targetDailyFat,
+                macroOverrideEnabled: macroOverrideEnabled,
+                mealDistributionJson: mealDistributionJson,
+                postWorkoutMealType: postWorkoutMealType,
+                eatingStyle: eatingStyle,
+                preferredFoodGroupsJson: preferredFoodGroupsJson,
+                dislikedCategoriesJson: dislikedCategoriesJson,
+                boostedTagsJson: boostedTagsJson,
+                penalizedTagsJson: penalizedTagsJson,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -11569,6 +13814,206 @@ typedef $$CookingHistoryEntriesTableProcessedTableManager =
       CookingHistoryEntry,
       PrefetchHooks Function({bool recipeId})
     >;
+typedef $$WeightLogsTableCreateCompanionBuilder = WeightLogsCompanion Function({
+  Value<int> id,
+  required DateTime date,
+  required double weightKg,
+  Value<double?> bodyFatPercent,
+  Value<String?> notes,
+});
+typedef $$WeightLogsTableUpdateCompanionBuilder = WeightLogsCompanion Function({
+  Value<int> id,
+  Value<DateTime> date,
+  Value<double> weightKg,
+  Value<double?> bodyFatPercent,
+  Value<String?> notes,
+});
+
+class $$WeightLogsTableFilterComposer
+    extends Composer<_$AppDatabase, $WeightLogsTable> {
+  $$WeightLogsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get weightKg => $composableBuilder(
+    column: $table.weightKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get bodyFatPercent => $composableBuilder(
+    column: $table.bodyFatPercent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$WeightLogsTableOrderingComposer
+    extends Composer<_$AppDatabase, $WeightLogsTable> {
+  $$WeightLogsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get weightKg => $composableBuilder(
+    column: $table.weightKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get bodyFatPercent => $composableBuilder(
+    column: $table.bodyFatPercent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$WeightLogsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $WeightLogsTable> {
+  $$WeightLogsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<double> get weightKg =>
+      $composableBuilder(column: $table.weightKg, builder: (column) => column);
+
+  GeneratedColumn<double> get bodyFatPercent => $composableBuilder(
+    column: $table.bodyFatPercent,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+}
+
+class $$WeightLogsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $WeightLogsTable,
+          WeightLog,
+          $$WeightLogsTableFilterComposer,
+          $$WeightLogsTableOrderingComposer,
+          $$WeightLogsTableAnnotationComposer,
+          $$WeightLogsTableCreateCompanionBuilder,
+          $$WeightLogsTableUpdateCompanionBuilder,
+          (
+            WeightLog,
+            BaseReferences<_$AppDatabase, $WeightLogsTable, WeightLog>,
+          ),
+          WeightLog,
+          PrefetchHooks Function()
+        > {
+  $$WeightLogsTableTableManager(_$AppDatabase db, $WeightLogsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WeightLogsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WeightLogsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WeightLogsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<DateTime> date = const Value.absent(),
+                Value<double> weightKg = const Value.absent(),
+                Value<double?> bodyFatPercent = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+              }) => WeightLogsCompanion(
+                id: id,
+                date: date,
+                weightKg: weightKg,
+                bodyFatPercent: bodyFatPercent,
+                notes: notes,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required DateTime date,
+                required double weightKg,
+                Value<double?> bodyFatPercent = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+              }) => WeightLogsCompanion.insert(
+                id: id,
+                date: date,
+                weightKg: weightKg,
+                bodyFatPercent: bodyFatPercent,
+                notes: notes,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$WeightLogsTable, WeightLog>(table),
+                  BaseReferences<_$AppDatabase, $WeightLogsTable, WeightLog>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$WeightLogsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $WeightLogsTable,
+      WeightLog,
+      $$WeightLogsTableFilterComposer,
+      $$WeightLogsTableOrderingComposer,
+      $$WeightLogsTableAnnotationComposer,
+      $$WeightLogsTableCreateCompanionBuilder,
+      $$WeightLogsTableUpdateCompanionBuilder,
+      (WeightLog, BaseReferences<_$AppDatabase, $WeightLogsTable, WeightLog>),
+      WeightLog,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -11591,4 +14036,6 @@ class $AppDatabaseManager {
       $$UserPreferencesTableTableTableManager(_db, _db.userPreferencesTable);
   $$CookingHistoryEntriesTableTableManager get cookingHistoryEntries =>
       $$CookingHistoryEntriesTableTableManager(_db, _db.cookingHistoryEntries);
+  $$WeightLogsTableTableManager get weightLogs =>
+      $$WeightLogsTableTableManager(_db, _db.weightLogs);
 }

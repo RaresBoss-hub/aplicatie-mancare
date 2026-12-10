@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,10 +20,41 @@ class RecipesScreen extends ConsumerStatefulWidget {
 }
 
 class _RecipesScreenState extends ConsumerState<RecipesScreen> {
+  static const int _pageSize = 24;
+
   final _searchCtrl = TextEditingController();
+  final _scrollCtrl = ScrollController();
+  Timer? _debounce;
+  int _visibleCount = _pageSize;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollCtrl.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollCtrl.hasClients) return;
+    if (_scrollCtrl.position.extentAfter < 360) {
+      setState(() => _visibleCount += _pageSize);
+    }
+  }
+
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      _visibleCount = _pageSize;
+      ref
+          .read(recipeFilterProvider.notifier)
+          .update((s) => s.copyWith(query: value));
+    });
+  }
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _scrollCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -29,7 +62,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
   @override
   Widget build(BuildContext context) {
     final filter = ref.watch(recipeFilterProvider);
-    final recipesAsync = ref.watch(filteredRecipesProvider);
+    final recipesAsync = ref.watch(filteredRecipeSummariesProvider);
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -44,6 +77,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
             icon: const Icon(Icons.sort_rounded),
             initialValue: filter.sortBy,
             onSelected: (opt) {
+              setState(() => _visibleCount = _pageSize);
               ref
                   .read(recipeFilterProvider.notifier)
                   .update((s) => s.copyWith(sortBy: opt));
@@ -94,12 +128,14 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
               decoration: InputDecoration(
                 hintText: 'Caută rețetă, bucătărie sau ingredient...',
                 prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: filter.query.isNotEmpty
+                suffixIcon: _searchCtrl.text.isNotEmpty || filter.query.isNotEmpty
                     ? IconButton(
                         tooltip: 'Șterge căutarea',
                         icon: const Icon(Icons.clear_rounded),
                         onPressed: () {
+                          _debounce?.cancel();
                           _searchCtrl.clear();
+                          setState(() => _visibleCount = _pageSize);
                           ref
                               .read(recipeFilterProvider.notifier)
                               .update((s) => s.copyWith(query: ''));
@@ -107,11 +143,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                       )
                     : null,
               ),
-              onChanged: (v) {
-                ref
-                    .read(recipeFilterProvider.notifier)
-                    .update((s) => s.copyWith(query: v));
-              },
+              onChanged: _onSearchChanged,
             ),
           ),
           SizedBox(
@@ -134,6 +166,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                     selected: filter.onlyFavorites,
                     onSelected: (v) {
                       HapticFeedback.selectionClick();
+                      setState(() => _visibleCount = _pageSize);
                       ref
                           .read(recipeFilterProvider.notifier)
                           .update((s) => s.copyWith(onlyFavorites: v));
@@ -143,9 +176,25 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: FilterChip(
+                    label: const Text('High protein'),
+                    selected: filter.fitnessTagKey == 'high_protein',
+                    onSelected: (v) {
+                      setState(() => _visibleCount = _pageSize);
+                      ref.read(recipeFilterProvider.notifier).update(
+                            (s) => s.copyWith(
+                              fitnessTagKey: () => v ? 'high_protein' : null,
+                            ),
+                          );
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
                     label: const Text('≤ 20 min'),
                     selected: filter.maxMinutes == 20,
                     onSelected: (v) {
+                      setState(() => _visibleCount = _pageSize);
                       ref.read(recipeFilterProvider.notifier).update(
                             (s) => s.copyWith(maxMinutes: () => v ? 20 : null),
                           );
@@ -160,6 +209,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                       label: Text(m.label),
                       selected: selected,
                       onSelected: (v) {
+                        setState(() => _visibleCount = _pageSize);
                         ref.read(recipeFilterProvider.notifier).update(
                               (s) => s.copyWith(
                                 mealTypeKey: () => v ? m.key : null,
@@ -172,24 +222,10 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: FilterChip(
-                    label: const Text('Post ortodox'),
-                    selected: filter.dietKey == DietType.postOrtodox.key,
-                    onSelected: (v) {
-                      ref.read(recipeFilterProvider.notifier).update(
-                            (s) => s.copyWith(
-                              dietKey: () =>
-                                  v ? DietType.postOrtodox.key : null,
-                            ),
-                          );
-                    },
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
                     label: const Text('Rețetele mele'),
                     selected: filter.onlyCustom,
                     onSelected: (v) {
+                      setState(() => _visibleCount = _pageSize);
                       ref
                           .read(recipeFilterProvider.notifier)
                           .update((s) => s.copyWith(onlyCustom: v));
@@ -201,7 +237,9 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                     avatar: const Icon(Icons.refresh_rounded, size: 16),
                     label: const Text('Resetează'),
                     onPressed: () {
+                      _debounce?.cancel();
                       _searchCtrl.clear();
+                      setState(() => _visibleCount = _pageSize);
                       ref.read(recipeFilterProvider.notifier).reset();
                     },
                   ),
@@ -222,26 +260,56 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                         'Încearcă să elimini unele filtre sau adaugă propria ta rețetă.',
                     actionLabel: 'Resetează filtrele',
                     onAction: () {
+                      _debounce?.cancel();
                       _searchCtrl.clear();
+                      setState(() => _visibleCount = _pageSize);
                       ref.read(recipeFilterProvider.notifier).reset();
                     },
                   );
                 }
-                return ListView.separated(
+
+                final displayCount = recipes.length < _visibleCount
+                    ? recipes.length
+                    : _visibleCount;
+                final hasMore = displayCount < recipes.length;
+
+                return ListView.builder(
+                  controller: _scrollCtrl,
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
-                  itemCount: recipes.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) => _RecipeCard(
-                    recipe: recipes[index],
-                    onTap: () => context.push('/recipes/${recipes[index].id}'),
-                    onToggleFav: () {
-                      HapticFeedback.lightImpact();
-                      ref.read(recipeRepositoryProvider).toggleFavorite(
-                            recipes[index].id,
-                            recipes[index].isFavorite,
-                          );
-                    },
-                  ),
+                  itemCount: displayCount + (hasMore ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (index >= displayCount) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Center(
+                          child: OutlinedButton(
+                            onPressed: () =>
+                                setState(() => _visibleCount += _pageSize),
+                            child: Text(
+                              'Încarcă mai multe (${recipes.length - displayCount} rămase)',
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    final recipe = recipes[index];
+                    return RepaintBoundary(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _RecipeCard(
+                          recipe: recipe,
+                          onTap: () => context.push('/recipes/${recipe.id}'),
+                          onToggleFav: () {
+                            HapticFeedback.lightImpact();
+                            ref.read(recipeRepositoryProvider).toggleFavorite(
+                                  recipe.id,
+                                  recipe.isFavorite,
+                                );
+                          },
+                        ),
+                      ),
+                    );
+                  },
                 );
               },
             ),
@@ -316,7 +384,7 @@ class _RecipeCard extends StatelessWidget {
     required this.onToggleFav,
   });
 
-  final Recipe recipe;
+  final RecipeSummary recipe;
   final VoidCallback onTap;
   final VoidCallback onToggleFav;
 
@@ -326,7 +394,7 @@ class _RecipeCard extends StatelessWidget {
     final diff = RecipeDifficulty.fromKey(recipe.difficulty);
 
     return Card(
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: Clip.hardEdge,
       child: InkWell(
         onTap: onTap,
         child: Column(
@@ -337,45 +405,50 @@ class _RecipeCard extends StatelessWidget {
                 RecipeImageCard(
                   category: recipe.imageCategory,
                   imagePath: recipe.imagePath,
-                  height: 148,
+                  height: 128,
                   borderRadius: 0,
-                  badge: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
+                  badge: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.58),
+                      color: const Color(0x99000000),
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.schedule_rounded,
-                          size: 13,
-                          color: Colors.white,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${recipe.totalMinutes} min • ${recipe.cuisine}',
-                          style: const TextStyle(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.schedule_rounded,
+                            size: 13,
                             color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 4),
+                          Text(
+                            '${recipe.totalMinutes} min • ${recipe.cuisine}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
                 Positioned(
                   top: 8,
                   right: 8,
-                  child: Material(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    shape: const CircleBorder(),
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      color: Color(0x73000000),
+                      shape: BoxShape.circle,
+                    ),
                     child: IconButton(
+                      visualDensity: VisualDensity.compact,
                       tooltip: recipe.isFavorite
                           ? 'Scoate de la favorite'
                           : 'Adaugă la favorite',
@@ -395,21 +468,23 @@ class _RecipeCard extends StatelessWidget {
                   Positioned(
                     bottom: 8,
                     left: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: AppColors.secondary,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Text(
-                        'Rețeta mea',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        child: Text(
+                          'Rețeta mea',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
@@ -471,7 +546,7 @@ class _RecipeCard extends StatelessWidget {
                   Row(
                     children: [
                       Text(
-                        '${recipe.kcalPerServing} kcal • P ${recipe.proteinPerServing.round()}g',
+                        '${recipe.kcalPerServing} kcal • P ${recipe.proteinPerServing.round()}g (${recipe.proteinPer100Kcal.toStringAsFixed(1)}g/100)',
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: theme.colorScheme.primary,
                           fontWeight: FontWeight.w700,
@@ -505,6 +580,7 @@ class _RecipeFilterSheet extends ConsumerStatefulWidget {
 
 class _RecipeFilterSheetState extends ConsumerState<_RecipeFilterSheet> {
   late final TextEditingController _ingCtrl;
+  Timer? _ingDebounce;
 
   @override
   void initState() {
@@ -516,6 +592,7 @@ class _RecipeFilterSheetState extends ConsumerState<_RecipeFilterSheet> {
 
   @override
   void dispose() {
+    _ingDebounce?.cancel();
     _ingCtrl.dispose();
     super.dispose();
   }
@@ -562,11 +639,46 @@ class _RecipeFilterSheetState extends ConsumerState<_RecipeFilterSheet> {
             TextField(
               controller: _ingCtrl,
               decoration: const InputDecoration(
-                hintText: 'Ex: piept de pui, ciuperci, avocado...',
+                hintText: 'Ex: piept de pui, ciuperci, orez...',
                 prefixIcon: Icon(Icons.egg_outlined),
               ),
-              onChanged: (v) =>
-                  notifier.update((s) => s.copyWith(ingredientQuery: v)),
+              onChanged: (v) {
+                _ingDebounce?.cancel();
+                _ingDebounce = Timer(const Duration(milliseconds: 300), () {
+                  if (mounted) {
+                    notifier.update((s) => s.copyWith(ingredientQuery: v));
+                  }
+                });
+              },
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Obiectiv sală & stil',
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: const [
+                ('high_protein', 'High protein'),
+                ('meal_prep', 'Meal prep'),
+                ('post_antrenament', 'Post-antrenament'),
+                ('bulk', 'Bulk'),
+                ('cut', 'Cut'),
+                ('rapid', 'Rapid'),
+              ].map((opt) {
+                return ChoiceChip(
+                  label: Text(opt.$2),
+                  selected: filter.fitnessTagKey == opt.$1,
+                  onSelected: (v) => notifier.update(
+                    (s) => s.copyWith(
+                      fitnessTagKey: () => v ? opt.$1 : null,
+                    ),
+                  ),
+                );
+              }).toList(),
             ),
             const SizedBox(height: 18),
             Text(

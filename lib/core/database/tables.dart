@@ -1,5 +1,9 @@
 import 'package:drift/drift.dart';
 
+@TableIndex(name: 'idx_recipes_blocked_fav', columns: {#isBlocked, #isFavorite})
+@TableIndex(name: 'idx_recipes_cuisine', columns: {#cuisine})
+@TableIndex(name: 'idx_recipes_category', columns: {#imageCategory})
+@TableIndex(name: 'idx_recipes_nutrition', columns: {#kcalPerServing, #proteinPerServing})
 class Recipes extends Table {
   TextColumn get id => text()();
   TextColumn get title => text()();
@@ -27,6 +31,11 @@ class Recipes extends Table {
   DateTimeColumn get lastCookedAt => dateTime().nullable()();
   TextColumn get sourceUrl => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  // v2: etichete fitness (high_protein, meal_prep, post_antrenament, rapid, bulk, cut)
+  TextColumn get fitnessTagsJson => text().withDefault(const Constant('[]'))();
+  // v2: grupe alimentare (pui_curcan, vita, porc_slab, peste_fructe_mare, oua, lactate_proteice, carbo_complecsi, gatite_consistente, salate, humus, tofu, quinoa, linte_naut, supe_crema)
+  TextColumn get foodGroupsJson => text().withDefault(const Constant('[]'))();
+  IntColumn get seedVersion => integer().withDefault(const Constant(1))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -48,6 +57,8 @@ class Ingredients extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+@TableIndex(name: 'idx_recipe_ings_recipe', columns: {#recipeId})
+@TableIndex(name: 'idx_recipe_ings_ingredient', columns: {#ingredientId})
 class RecipeIngredients extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get recipeId =>
@@ -70,6 +81,8 @@ class MealPlans extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+@TableIndex(name: 'idx_planned_meals_plan', columns: {#mealPlanId})
+@TableIndex(name: 'idx_planned_meals_date', columns: {#date})
 class PlannedMeals extends Table {
   TextColumn get id => text()();
   TextColumn get mealPlanId =>
@@ -85,11 +98,14 @@ class PlannedMeals extends Table {
   BoolColumn get isLeftover => boolean().withDefault(const Constant(false))();
   TextColumn get sourcePlannedMealId => text().nullable()();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  // v2: scalare fină per persoană (ex. 1.25×) pentru încadrare în ±5% kcal și >=90% proteine
+  RealColumn get servingsScale => real().withDefault(const Constant(1.0))();
 
   @override
   Set<Column> get primaryKey => {id};
 }
 
+@TableIndex(name: 'idx_shopping_items_plan', columns: {#mealPlanId})
 class ShoppingItems extends Table {
   TextColumn get id => text()();
   TextColumn get mealPlanId =>
@@ -162,6 +178,45 @@ class UserPreferencesTable extends Table {
   IntColumn get notifShoppingWeekday => integer().withDefault(const Constant(6))();
   IntColumn get notifExpiryDaysBefore => integer().withDefault(const Constant(3))();
 
+  // ---- v2: Profil corporal & calcul calorii/macro orientat spre sală ----
+  TextColumn get sex => text().withDefault(const Constant('male'))();
+  IntColumn get age => integer().withDefault(const Constant(28))();
+  RealColumn get heightCm => real().withDefault(const Constant(178.0))();
+  RealColumn get weightKg => real().withDefault(const Constant(80.0))();
+  RealColumn get bodyFatPercent => real().nullable()();
+  BoolColumn get useKatchMcArdle =>
+      boolean().withDefault(const Constant(false))();
+  TextColumn get activityLevel =>
+      text().withDefault(const Constant('moderate'))();
+  IntColumn get gymWorkoutsPerWeek => integer().withDefault(const Constant(4))();
+  TextColumn get fitnessGoal => text().withDefault(const Constant('maintain'))();
+  RealColumn get weeklyRateKg => real().withDefault(const Constant(0.0))();
+  BoolColumn get profileConfigured =>
+      boolean().withDefault(const Constant(false))();
+
+  // ---- v2: Ținte macro complete + distribuție pe mese ----
+  IntColumn get targetDailyCarbs => integer().nullable()();
+  IntColumn get targetDailyFat => integer().nullable()();
+  BoolColumn get macroOverrideEnabled =>
+      boolean().withDefault(const Constant(false))();
+  TextColumn get mealDistributionJson => text().withDefault(
+        const Constant('{"mic_dejun":25,"pranz":35,"cina":30,"gustare":10}'),
+      )();
+  TextColumn get postWorkoutMealType => text().nullable()();
+
+  // ---- v2: Preferințe de mâncare orientate spre sală ----
+  TextColumn get eatingStyle =>
+      text().withDefault(const Constant('omnivor_gym'))();
+  TextColumn get preferredFoodGroupsJson => text().withDefault(
+        const Constant(
+          '["pui_curcan","vita","porc_slab","peste_fructe_mare","oua","lactate_proteice","carbo_complecsi","gatite_consistente"]',
+        ),
+      )();
+  TextColumn get dislikedCategoriesJson =>
+      text().withDefault(const Constant('["salate","humus"]'))();
+  TextColumn get boostedTagsJson => text().withDefault(const Constant('[]'))();
+  TextColumn get penalizedTagsJson => text().withDefault(const Constant('[]'))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -172,5 +227,14 @@ class CookingHistoryEntries extends Table {
       text().references(Recipes, #id, onDelete: KeyAction.cascade)();
   DateTimeColumn get cookedAt => dateTime().withDefault(currentDateAndTime)();
   IntColumn get servings => integer().withDefault(const Constant(2))();
+  TextColumn get notes => text().nullable()();
+}
+
+@TableIndex(name: 'idx_weight_logs_date', columns: {#date})
+class WeightLogs extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  DateTimeColumn get date => dateTime()();
+  RealColumn get weightKg => real()();
+  RealColumn get bodyFatPercent => real().nullable()();
   TextColumn get notes => text().nullable()();
 }

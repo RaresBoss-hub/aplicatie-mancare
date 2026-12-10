@@ -9,7 +9,7 @@ final appDatabaseProvider = Provider<AppDatabase>((ref) {
   return db;
 });
 
-/// Inițializează baza de date și populează rețetele din JSON la prima pornire.
+/// Inițializează baza de date și populează/actualizează rețetele din JSON.
 final appBootstrapProvider = FutureProvider<int>((ref) async {
   final db = ref.watch(appDatabaseProvider);
   await db.getPreferences();
@@ -22,8 +22,10 @@ final userPreferencesProvider = StreamProvider<UserPreferencesTableData>((ref) {
 });
 
 final themeModeProvider = Provider<ThemeMode>((ref) {
-  final prefs = ref.watch(userPreferencesProvider).asData?.value;
-  switch (prefs?.themeMode) {
+  final modeStr = ref.watch(
+    userPreferencesProvider.select((async) => async.asData?.value.themeMode),
+  );
+  switch (modeStr) {
     case 'light':
       return ThemeMode.light;
     case 'dark':

@@ -36,8 +36,8 @@ jobs:
       - name: Run unit & widget tests
         run: flutter test
 
-      - name: Build Flutter Web (PWA)
-        run: flutter build web --release --base-href "/aplicatie-mancare/"
+      - name: Build Flutter Web (PWA + WASM)
+        run: flutter build web --release --wasm --base-href "/aplicatie-mancare/"
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

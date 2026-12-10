@@ -164,6 +164,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
     if (opts == null || !mounted) return;
 
     setState(() => _generating = true);
+    await Future<void>.delayed(Duration.zero);
     try {
       final count = await ref
           .read(plannerRepositoryProvider)

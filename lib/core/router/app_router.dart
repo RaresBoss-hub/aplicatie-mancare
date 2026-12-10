@@ -17,21 +17,47 @@ import 'package:masamea/features/recipes/presentation/recipes_screen.dart';
 import 'package:masamea/features/settings/presentation/settings_screen.dart';
 import 'package:masamea/features/shopping/presentation/shopping_screen.dart';
 
-final appRouterProvider = Provider<GoRouter>((ref) {
-  final prefsAsync = ref.watch(userPreferencesProvider);
-  final onboardingDone = prefsAsync.asData?.value.onboardingCompleted ?? false;
+class _OnboardingRefreshNotifier extends ChangeNotifier {
+  bool? _completed;
 
-  return GoRouter(
-    initialLocation: onboardingDone ? '/planner' : '/onboarding',
+  bool? get completed => _completed;
+
+  void update(bool? value) {
+    if (_completed != value) {
+      _completed = value;
+      notifyListeners();
+    }
+  }
+}
+
+/// Creează GoRouter o singură dată și îl reevaluează doar când `onboardingCompleted` se schimbă
+/// (evită reconstrucția întregii aplicații la schimbări de temă, preferințe sau buget).
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final notifier = _OnboardingRefreshNotifier();
+  final initialPrefs = ref.read(userPreferencesProvider).asData?.value;
+  notifier.update(initialPrefs?.onboardingCompleted);
+
+  ref.listen<AsyncValue<bool>>(
+    userPreferencesProvider.select(
+      (async) => async.whenData((p) => p.onboardingCompleted),
+    ),
+    (_, next) {
+      if (next.hasValue) {
+        notifier.update(next.value);
+      }
+    },
+  );
+
+  final router = GoRouter(
+    initialLocation:
+        notifier.completed == true ? '/planner' : '/onboarding',
+    refreshListenable: notifier,
     redirect: (context, state) {
-      if (prefsAsync.isLoading) return null;
+      final done = notifier.completed;
+      if (done == null) return null;
       final isOnboarding = state.matchedLocation == '/onboarding';
-      if (!onboardingDone && !isOnboarding) {
-        return '/onboarding';
-      }
-      if (onboardingDone && isOnboarding) {
-        return '/planner';
-      }
+      if (!done && !isOnboarding) return '/onboarding';
+      if (done && isOnboarding) return '/planner';
       return null;
     },
     routes: [
@@ -139,6 +165,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+
+  ref.onDispose(() {
+    router.dispose();
+    notifier.dispose();
+  });
+
+  return router;
 });
 
 class _AppShellScaffold extends StatelessWidget {

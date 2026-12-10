@@ -12,6 +12,12 @@ final allRecipesStreamProvider = StreamProvider<List<Recipe>>((ref) {
   return ref.watch(recipeRepositoryProvider).watchAllRecipes();
 });
 
+/// Proiecție ușoară pentru lista de rețete (fără `stepsJson`), mult mai rapidă pe Web/Safari.
+final recipeSummariesStreamProvider =
+    StreamProvider<List<RecipeSummary>>((ref) {
+  return ref.watch(appDatabaseProvider).watchRecipeSummaries();
+});
+
 final recipeByIdStreamProvider =
     StreamProvider.family<Recipe?, String>((ref, id) {
   return ref.watch(recipeRepositoryProvider).watchRecipe(id);
@@ -24,8 +30,6 @@ final recipeIngredientsStreamProvider =
 
 final normalizedRecipeIngredientsProvider =
     FutureProvider<Map<String, List<String>>>((ref) async {
-  // Reîncarcă atunci când lista de rețete se modifică (ex. rețetă nouă/editată).
-  ref.watch(allRecipesStreamProvider);
   return ref
       .watch(recipeRepositoryProvider)
       .getAllRecipeIngredientNamesNormalized();
@@ -49,17 +53,24 @@ final recipeFilterProvider =
   RecipeFilterNotifier.new,
 );
 
-final filteredRecipesProvider = Provider<AsyncValue<List<Recipe>>>((ref) {
-  final recipesAsync = ref.watch(allRecipesStreamProvider);
-  final ingMapAsync = ref.watch(normalizedRecipeIngredientsProvider);
+final filteredRecipeSummariesProvider =
+    Provider<AsyncValue<List<RecipeSummary>>>((ref) {
+  final summariesAsync = ref.watch(recipeSummariesStreamProvider);
   final filter = ref.watch(recipeFilterProvider);
 
-  return recipesAsync.whenData((recipes) {
-    final ingMap = ingMapAsync.asData?.value ?? const <String, List<String>>{};
-    return applyRecipeFilters(
-      recipes: recipes,
+  // Încarcă indexul de ingrediente doar când utilizatorul caută efectiv text sau ingredient.
+  final needsIngredientIndex =
+      filter.query.trim().isNotEmpty || filter.ingredientQuery.trim().isNotEmpty;
+  final ingMap = needsIngredientIndex
+      ? (ref.watch(normalizedRecipeIngredientsProvider).asData?.value ??
+          const <String, List<String>>{})
+      : const <String, List<String>>{};
+
+  return summariesAsync.whenData(
+    (list) => applyRecipeSummaryFilters(
+      recipes: list,
       filter: filter,
       normalizedIngredientsByRecipe: ingMap,
-    );
-  });
+    ),
+  );
 });

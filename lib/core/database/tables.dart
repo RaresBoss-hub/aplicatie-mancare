@@ -1,0 +1,176 @@
+import 'package:drift/drift.dart';
+
+class Recipes extends Table {
+  TextColumn get id => text()();
+  TextColumn get title => text()();
+  TextColumn get description => text().withDefault(const Constant(''))();
+  TextColumn get imagePath => text().nullable()();
+  TextColumn get imageCategory => text().withDefault(const Constant('pan'))();
+  IntColumn get prepMinutes => integer().withDefault(const Constant(10))();
+  IntColumn get cookMinutes => integer().withDefault(const Constant(20))();
+  IntColumn get defaultServings => integer().withDefault(const Constant(2))();
+  TextColumn get difficulty => text().withDefault(const Constant('usor'))();
+  TextColumn get cuisine => text().withDefault(const Constant('Românească'))();
+  TextColumn get mealTypesJson => text().withDefault(const Constant('["pranz"]'))();
+  TextColumn get dietTagsJson => text().withDefault(const Constant('["omnivor"]'))();
+  TextColumn get proteinSource => text().withDefault(const Constant('vegetal'))();
+  IntColumn get kcalPerServing => integer().withDefault(const Constant(350))();
+  RealColumn get proteinPerServing => real().withDefault(const Constant(15.0))();
+  RealColumn get carbsPerServing => real().withDefault(const Constant(35.0))();
+  RealColumn get fatPerServing => real().withDefault(const Constant(12.0))();
+  TextColumn get stepsJson => text().withDefault(const Constant('[]'))();
+  BoolColumn get isCustom => boolean().withDefault(const Constant(false))();
+  BoolColumn get isFavorite => boolean().withDefault(const Constant(false))();
+  IntColumn get rating => integer().withDefault(const Constant(0))();
+  BoolColumn get isBlocked => boolean().withDefault(const Constant(false))();
+  IntColumn get timesCooked => integer().withDefault(const Constant(0))();
+  DateTimeColumn get lastCookedAt => dateTime().nullable()();
+  TextColumn get sourceUrl => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class Ingredients extends Table {
+  TextColumn get id => text()();
+  TextColumn get canonicalName => text()();
+  TextColumn get normalizedName => text().unique()();
+  TextColumn get defaultLidlAisle => text().withDefault(const Constant('altele'))();
+  TextColumn get defaultUnit => text().withDefault(const Constant('g'))();
+  TextColumn get allergenTagsJson => text().withDefault(const Constant('[]'))();
+  RealColumn get estimatedPrice => real().nullable()();
+  RealColumn get priceReferenceQty => real().nullable()();
+  TextColumn get priceReferenceUnit => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class RecipeIngredients extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get recipeId =>
+      text().references(Recipes, #id, onDelete: KeyAction.cascade)();
+  TextColumn get ingredientId => text().references(Ingredients, #id)();
+  TextColumn get displayName => text()();
+  RealColumn get quantity => real()();
+  TextColumn get unit => text()();
+  TextColumn get notes => text().nullable()();
+  BoolColumn get isOptional => boolean().withDefault(const Constant(false))();
+}
+
+class MealPlans extends Table {
+  TextColumn get id => text()();
+  DateTimeColumn get weekStartDate => dateTime().unique()();
+  TextColumn get notes => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class PlannedMeals extends Table {
+  TextColumn get id => text()();
+  TextColumn get mealPlanId =>
+      text().references(MealPlans, #id, onDelete: KeyAction.cascade)();
+  DateTimeColumn get date => dateTime()();
+  TextColumn get mealType => text()();
+  TextColumn get recipeId =>
+      text().nullable().references(Recipes, #id, onDelete: KeyAction.setNull)();
+  TextColumn get customTitle => text().nullable()();
+  IntColumn get servings => integer().withDefault(const Constant(2))();
+  BoolColumn get isLocked => boolean().withDefault(const Constant(false))();
+  BoolColumn get isCooked => boolean().withDefault(const Constant(false))();
+  BoolColumn get isLeftover => boolean().withDefault(const Constant(false))();
+  TextColumn get sourcePlannedMealId => text().nullable()();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class ShoppingItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get mealPlanId =>
+      text().nullable().references(MealPlans, #id, onDelete: KeyAction.cascade)();
+  TextColumn get ingredientId => text()
+      .nullable()
+      .references(Ingredients, #id, onDelete: KeyAction.setNull)();
+  TextColumn get name => text()();
+  RealColumn get quantity => real()();
+  TextColumn get unit => text()();
+  TextColumn get lidlAisle => text().withDefault(const Constant('altele'))();
+  BoolColumn get isChecked => boolean().withDefault(const Constant(false))();
+  RealColumn get estimatedPrice => real().nullable()();
+  BoolColumn get isManual => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get forDate => dateTime().nullable()();
+  BoolColumn get addedToPantry => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class PantryItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get ingredientId => text()
+      .nullable()
+      .references(Ingredients, #id, onDelete: KeyAction.setNull)();
+  TextColumn get name => text()();
+  TextColumn get normalizedName => text()();
+  RealColumn get quantity => real()();
+  TextColumn get unit => text()();
+  TextColumn get lidlAisle => text().withDefault(const Constant('altele'))();
+  DateTimeColumn get expiryDate => dateTime().nullable()();
+  DateTimeColumn get addedAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class UserPreferencesTable extends Table {
+  IntColumn get id => integer().withDefault(const Constant(1))();
+  IntColumn get householdSize => integer().withDefault(const Constant(2))();
+  TextColumn get dietsJson => text().withDefault(const Constant('["omnivor"]'))();
+  TextColumn get excludedAllergensJson => text().withDefault(const Constant('[]'))();
+  TextColumn get excludedIngredientsJson =>
+      text().withDefault(const Constant('[]'))();
+  TextColumn get enabledMealTypesJson =>
+      text().withDefault(const Constant('["mic_dejun","pranz","cina"]'))();
+  IntColumn get maxCookMinutesPerDay => integer().withDefault(const Constant(45))();
+  RealColumn get weeklyBudgetRon => real().nullable()();
+  TextColumn get favoriteCuisinesJson =>
+      text().withDefault(const Constant('["Românească","Italiană"]'))();
+  TextColumn get dislikedCuisinesJson => text().withDefault(const Constant('[]'))();
+  TextColumn get favoriteIngredientsJson =>
+      text().withDefault(const Constant('[]'))();
+  TextColumn get dislikedIngredientsJson =>
+      text().withDefault(const Constant('[]'))();
+  IntColumn get targetDailyKcal => integer().nullable()();
+  IntColumn get targetDailyProtein => integer().nullable()();
+  TextColumn get themeMode => text().withDefault(const Constant('system'))();
+  BoolColumn get onboardingCompleted =>
+      boolean().withDefault(const Constant(false))();
+  BoolColumn get notifSundayPlanEnabled =>
+      boolean().withDefault(const Constant(true))();
+  IntColumn get notifSundayPlanHour => integer().withDefault(const Constant(19))();
+  BoolColumn get notifDefrostEnabled =>
+      boolean().withDefault(const Constant(false))();
+  BoolColumn get notifShoppingEnabled =>
+      boolean().withDefault(const Constant(false))();
+  IntColumn get notifShoppingWeekday => integer().withDefault(const Constant(6))();
+  IntColumn get notifExpiryDaysBefore => integer().withDefault(const Constant(3))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class CookingHistoryEntries extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get recipeId =>
+      text().references(Recipes, #id, onDelete: KeyAction.cascade)();
+  DateTimeColumn get cookedAt => dateTime().withDefault(currentDateAndTime)();
+  IntColumn get servings => integer().withDefault(const Constant(2))();
+  TextColumn get notes => text().nullable()();
+}

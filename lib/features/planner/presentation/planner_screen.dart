@@ -9,8 +9,10 @@ import 'package:masamea/core/theme/app_theme.dart';
 import 'package:masamea/core/widgets/empty_state_view.dart';
 import 'package:masamea/features/planner/data/planner_repository.dart';
 import 'package:masamea/features/planner/domain/date_utils.dart';
+import 'package:masamea/features/planner/domain/meal_plan_generator.dart';
 import 'package:masamea/features/planner/presentation/planner_sheets.dart';
 import 'package:masamea/features/planner/providers/planner_providers.dart';
+import 'package:masamea/features/profile/domain/nutrition_calculator.dart';
 import 'package:masamea/features/shopping/providers/shopping_providers.dart';
 
 class PlannerScreen extends ConsumerStatefulWidget {
@@ -50,6 +52,11 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
               child: const Text('Azi'),
             ),
           IconButton(
+            tooltip: 'Necesarul meu zilnic',
+            icon: const Icon(Icons.calculate_outlined),
+            onPressed: () => context.push('/profile/needs'),
+          ),
+          IconButton(
             tooltip: 'Nutriție (calorii & macro)',
             icon: const Icon(Icons.pie_chart_outline_rounded),
             onPressed: () => context.push('/planner/nutrition'),
@@ -74,6 +81,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Eroare: $e')),
         data: (prefs) {
+          final targets = NutritionCalculator.resolveEffectiveTargets(prefs);
           final enabledMeals = prefs.enabledMealTypes.isEmpty
               ? ['mic_dejun', 'pranz', 'cina']
               : (prefs.enabledMealTypes.toList()
@@ -112,14 +120,15 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
                     onGenerate: () =>
                         _triggerGenerate(weekStart, lockedCount: lockedCount),
                   ),
-                  if (meals.isNotEmpty) _WeekQuickStatsStrip(meals: meals),
+                  if (meals.isNotEmpty)
+                    _WeekQuickStatsStrip(meals: meals, targets: targets),
                   Expanded(
                     child: meals.isEmpty
                         ? EmptyStateView(
                             icon: Icons.calendar_month_rounded,
                             title: 'Niciun plan pentru această săptămână',
                             subtitle:
-                                'Apasă „Generează planul” și creăm instant un meniu de 7 zile fără repetiții, adaptat preferințelor tale (${prefs.householdSize} pers.).',
+                                'Ținta activă: ${targets.targetKcal} kcal • ${targets.proteinGrams}g proteine/zi. Apasă „Generează planul” pentru un meniu de 7 zile calibrat pe obiectivele tale.',
                             actionLabel: 'Generează planul',
                             onAction: () => _triggerGenerate(
                               weekStart,
@@ -132,6 +141,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
                                 days: days,
                                 enabledMeals: enabledMeals,
                                 mealLookup: mealLookup,
+                                targets: targets,
                               )
                             : _DailyPlannerView(
                                 weekStart: weekStart,
@@ -139,6 +149,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
                                 activeDay: activeDay,
                                 enabledMeals: enabledMeals,
                                 mealLookup: mealLookup,
+                                targets: targets,
                                 onSelectDay: (d) => ref
                                     .read(selectedDayProvider.notifier)
                                     .setDay(d),
@@ -179,8 +190,8 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
         SnackBar(
           content: Text(
             count > 0
-                ? 'Plan generat cu succes ($count mese planificate)!'
-                : 'Nu am găsit suficiente rețete pentru filtrele tale actuale. Verifică preferințele din Setări.',
+                ? 'Plan generat ($count mese) și calibrat pe caloriile și proteinele tale!'
+                : 'Nu am găsit suficiente rețete pentru filtrele tale actuale. Verifică preferințele din Profil.',
           ),
         ),
       );
@@ -295,28 +306,28 @@ class _WeekHeaderBar extends StatelessWidget {
 }
 
 class _WeekQuickStatsStrip extends StatelessWidget {
-  const _WeekQuickStatsStrip({required this.meals});
+  const _WeekQuickStatsStrip({
+    required this.meals,
+    required this.targets,
+  });
 
   final List<PlannedMealWithRecipe> meals;
+  final NutritionTargets targets;
 
   @override
   Widget build(BuildContext context) {
     final withRecipe = meals.where((m) => m.recipe != null).toList();
     if (withRecipe.isEmpty) return const SizedBox.shrink();
 
-    final totalKcal =
-        withRecipe.fold<int>(0, (sum, m) => sum + m.recipe!.kcalPerServing);
-    final totalProtein = withRecipe.fold<double>(
-      0,
-      (sum, m) => sum + m.recipe!.proteinPerServing,
-    );
+    final totalKcal = withRecipe.fold<int>(0, (sum, m) => sum + m.effectiveKcal);
+    final totalProtein =
+        withRecipe.fold<double>(0, (sum, m) => sum + m.effectiveProtein);
     final avgKcal = (totalKcal / 7).round();
     final avgProtein = (totalProtein / 7).round();
-    final leftoverCount = meals.where((m) => m.meal.isLeftover).length;
 
     final scheme = Theme.of(context).colorScheme;
     return InkWell(
-      onTap: () => context.push('/planner/nutrition'),
+      onTap: () => context.push('/profile/needs'),
       borderRadius: BorderRadius.circular(12),
       child: Container(
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -327,12 +338,11 @@ class _WeekQuickStatsStrip extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(Icons.insights_rounded, size: 16, color: scheme.primary),
+            Icon(Icons.fitness_center_rounded, size: 16, color: scheme.primary),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Medie/zi: ~$avgKcal kcal • ${avgProtein}g proteine'
-                '${leftoverCount > 0 ? ' • $leftoverCount resturi' : ''}',
+                'Medie/zi: $avgKcal/${targets.targetKcal} kcal • P ${avgProtein}/${targets.proteinGrams}g',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
@@ -348,18 +358,150 @@ class _WeekQuickStatsStrip extends StatelessWidget {
   }
 }
 
+/// 4 bare compacte de progres zilnic (kcal, proteine, carbohidrați, grăsimi vs. țintă).
+class _DailyMacroBars extends StatelessWidget {
+  const _DailyMacroBars({
+    required this.kcal,
+    required this.protein,
+    required this.carbs,
+    required this.fat,
+    required this.targets,
+  });
+
+  final int kcal;
+  final double protein;
+  final double carbs;
+  final double fat;
+  final NutritionTargets targets;
+
+  @override
+  Widget build(BuildContext context) {
+    final kcalRatio =
+        targets.targetKcal > 0 ? kcal / targets.targetKcal : 0.0;
+    final protRatio =
+        targets.proteinGrams > 0 ? protein / targets.proteinGrams : 0.0;
+    final carbsRatio =
+        targets.carbsGrams > 0 ? carbs / targets.carbsGrams : 0.0;
+    final fatRatio = targets.fatGrams > 0 ? fat / targets.fatGrams : 0.0;
+
+    final kcalOnTarget = kcalRatio >= 0.95 && kcalRatio <= 1.05;
+    final protOnTarget = protRatio >= 0.90;
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Theme.of(context)
+            .colorScheme
+            .surfaceContainer
+            .withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _MacroMiniBar(
+              label: 'Kcal',
+              text: '$kcal/${targets.targetKcal}',
+              ratio: kcalRatio,
+              color: kcalOnTarget ? AppColors.success : AppColors.secondary,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _MacroMiniBar(
+              label: 'Prot',
+              text: '${protein.round()}/${targets.proteinGrams}g',
+              ratio: protRatio,
+              color: protOnTarget ? AppColors.primary : AppColors.warning,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _MacroMiniBar(
+              label: 'Carb',
+              text: '${carbs.round()}/${targets.carbsGrams}g',
+              ratio: carbsRatio,
+              color: const Color(0xFF1E88E5),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _MacroMiniBar(
+              label: 'Grăs',
+              text: '${fat.round()}/${targets.fatGrams}g',
+              ratio: fatRatio,
+              color: const Color(0xFFD97706),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MacroMiniBar extends StatelessWidget {
+  const _MacroMiniBar({
+    required this.label,
+    required this.text,
+    required this.ratio,
+    required this.color,
+  });
+
+  final String label;
+  final String text;
+  final double ratio;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: color,
+          ),
+        ),
+        const SizedBox(height: 3),
+        LinearProgressIndicator(
+          value: ratio.clamp(0.0, 1.0),
+          minHeight: 4,
+          color: color,
+          backgroundColor: color.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(4),
+        ),
+      ],
+    );
+  }
+}
+
 class _WeeklyCalendarList extends ConsumerWidget {
   const _WeeklyCalendarList({
     required this.weekStart,
     required this.days,
     required this.enabledMeals,
     required this.mealLookup,
+    required this.targets,
   });
 
   final DateTime weekStart;
   final List<DateTime> days;
   final List<String> enabledMeals;
   final Map<String, PlannedMealWithRecipe> mealLookup;
+  final NutritionTargets targets;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -370,90 +512,99 @@ class _WeeklyCalendarList extends ConsumerWidget {
       itemBuilder: (context, dayIdx) {
         final day = days[dayIdx];
         final isToday = isSameDay(day, today);
-        final dayKcal = enabledMeals.fold<int>(0, (sum, mt) {
-          final slot = mealLookup[_mealSlotKey(day, mt)];
-          return sum + (slot?.recipe?.kcalPerServing ?? 0);
-        });
+        var dayKcal = 0;
+        var dayProt = 0.0;
+        var dayCarbs = 0.0;
+        var dayFat = 0.0;
 
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(
-                color: isToday
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).dividerColor.withValues(alpha: 0.18),
-                width: isToday ? 1.8 : 1,
+        for (final mt in enabledMeals) {
+          final slot = mealLookup[_mealSlotKey(day, mt)];
+          if (slot != null) {
+            dayKcal += slot.effectiveKcal;
+            dayProt += slot.effectiveProtein;
+            dayCarbs += slot.effectiveCarbs;
+            dayFat += slot.effectiveFat;
+          }
+        }
+
+        return RepaintBoundary(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Card(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: BorderSide(
+                  color: isToday
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).dividerColor.withValues(alpha: 0.18),
+                  width: isToday ? 1.8 : 1,
+                ),
               ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        '${kWeekdayFullRo[day.weekday]}, ${day.day}',
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      if (isToday) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.primary,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Text(
-                            'AZI',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                      const Spacer(),
-                      if (dayKcal > 0)
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
                         Text(
-                          '$dayKcal kcal',
+                          '${kWeekdayFullRo[day.weekday]}, ${day.day}',
                           style: Theme.of(context)
                               .textTheme
-                              .labelSmall
-                              ?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ...enabledMeals.map((mealType) {
-                    final slot =
-                        mealLookup[_mealSlotKey(day, mealType)];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: _DraggableMealSlot(
-                        weekStart: weekStart,
-                        date: day,
-                        mealType: mealType,
-                        enabledMeals: enabledMeals,
-                        item: slot,
+                        if (isToday) ...[
+                          const SizedBox(width: 8),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.primary,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              child: Text(
+                                'AZI',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (dayKcal > 0) ...[
+                      const SizedBox(height: 8),
+                      _DailyMacroBars(
+                        kcal: dayKcal,
+                        protein: dayProt,
+                        carbs: dayCarbs,
+                        fat: dayFat,
+                        targets: targets,
                       ),
-                    );
-                  }),
-                ],
+                    ],
+                    const SizedBox(height: 8),
+                    ...enabledMeals.map((mealType) {
+                      final slot = mealLookup[_mealSlotKey(day, mealType)];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: _DraggableMealSlot(
+                          weekStart: weekStart,
+                          date: day,
+                          mealType: mealType,
+                          enabledMeals: enabledMeals,
+                          item: slot,
+                        ),
+                      );
+                    }),
+                  ],
+                ),
               ),
             ),
           ),
@@ -470,6 +621,7 @@ class _DailyPlannerView extends ConsumerWidget {
     required this.activeDay,
     required this.enabledMeals,
     required this.mealLookup,
+    required this.targets,
     required this.onSelectDay,
   });
 
@@ -478,6 +630,7 @@ class _DailyPlannerView extends ConsumerWidget {
   final DateTime activeDay;
   final List<String> enabledMeals;
   final Map<String, PlannedMealWithRecipe> mealLookup;
+  final NutritionTargets targets;
   final ValueChanged<DateTime> onSelectDay;
 
   @override
@@ -490,12 +643,12 @@ class _DailyPlannerView extends ConsumerWidget {
     var carbs = 0.0;
     var fat = 0.0;
     for (final mt in enabledMeals) {
-      final r = mealLookup[_mealSlotKey(activeDay, mt)]?.recipe;
-      if (r != null) {
-        kcal += r.kcalPerServing;
-        prot += r.proteinPerServing;
-        carbs += r.carbsPerServing;
-        fat += r.fatPerServing;
+      final slot = mealLookup[_mealSlotKey(activeDay, mt)];
+      if (slot != null) {
+        kcal += slot.effectiveKcal;
+        prot += slot.effectiveProtein;
+        carbs += slot.effectiveCarbs;
+        fat += slot.effectiveFat;
       }
     }
 
@@ -518,8 +671,7 @@ class _DailyPlannerView extends ConsumerWidget {
                   HapticFeedback.selectionClick();
                   onSelectDay(d);
                 },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
+                child: Container(
                   width: 54,
                   decoration: BoxDecoration(
                     color: sel ? scheme.primary : scheme.surfaceContainer,
@@ -560,33 +712,18 @@ class _DailyPlannerView extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
             children: [
-              if (kcal > 0)
-                Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _MiniMacro('$kcal', 'kcal', AppColors.secondary),
-                        _MiniMacro('${prot.round()}g', 'Proteine', AppColors.primary),
-                        _MiniMacro(
-                          '${carbs.round()}g',
-                          'Carbohidrați',
-                          const Color(0xFF1E88E5),
-                        ),
-                        _MiniMacro(
-                          '${fat.round()}g',
-                          'Grăsimi',
-                          const Color(0xFFD97706),
-                        ),
-                      ],
-                    ),
-                  ),
+              if (kcal > 0) ...[
+                _DailyMacroBars(
+                  kcal: kcal,
+                  protein: prot,
+                  carbs: carbs,
+                  fat: fat,
+                  targets: targets,
                 ),
+                const SizedBox(height: 12),
+              ],
               ...enabledMeals.map((mealType) {
-                final slot =
-                    mealLookup[_mealSlotKey(activeDay, mealType)];
+                final slot = mealLookup[_mealSlotKey(activeDay, mealType)];
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: _DraggableMealSlot(
@@ -650,8 +787,7 @@ class _DraggableMealSlot extends ConsumerWidget {
               date: date,
               mealType: mealType,
             ),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 140),
+            child: Container(
               padding: EdgeInsets.symmetric(
                 horizontal: 12,
                 vertical: expanded ? 18 : 10,
@@ -712,10 +848,7 @@ class _DraggableMealSlot extends ConsumerWidget {
           feedback: Material(
             elevation: 6,
             borderRadius: BorderRadius.circular(14),
-            child: SizedBox(
-              width: 280,
-              child: cardContent,
-            ),
+            child: SizedBox(width: 280, child: cardContent),
           ),
           childWhenDragging: Opacity(opacity: 0.35, child: cardContent),
           child: cardContent,
@@ -748,14 +881,18 @@ class _MealTileContent extends ConsumerWidget {
     final repo = ref.read(plannerRepositoryProvider);
     final m = item.meal;
     final r = item.recipe;
+    final hasCustomScale = (m.servingsScale - 1.0).abs() >= 0.04;
+    final scaleStr =
+        m.servingsScale.toStringAsFixed(2).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '').replaceAll('.', ',');
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: r != null
-          ? () => context.push('/recipes/${r.id}?servings=${m.servings}')
+          ? () => context.push(
+                '/recipes/${r.id}?servings=${(m.servings * m.servingsScale).round().clamp(1, 20)}',
+              )
           : null,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+      child: Container(
         padding: EdgeInsets.all(expanded ? 14 : 10),
         decoration: BoxDecoration(
           color: highlighted
@@ -778,13 +915,9 @@ class _MealTileContent extends ConsumerWidget {
             Row(
               children: [
                 Icon(
-                  item.isDiningOut
-                      ? Icons.storefront_rounded
-                      : mealMeta.icon,
+                  item.isDiningOut ? Icons.storefront_rounded : mealMeta.icon,
                   size: 16,
-                  color: item.isDiningOut
-                      ? AppColors.secondary
-                      : scheme.primary,
+                  color: item.isDiningOut ? AppColors.secondary : scheme.primary,
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -795,21 +928,45 @@ class _MealTileContent extends ConsumerWidget {
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
+                if (hasCustomScale && r != null) ...[
+                  const SizedBox(width: 6),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.primary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      child: Text(
+                        '${scaleStr}×',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 if (m.isLeftover) ...[
                   const SizedBox(width: 6),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  DecoratedBox(
                     decoration: BoxDecoration(
                       color: AppColors.secondary.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(6),
                     ),
-                    child: const Text(
-                      'Resturi • 0 min',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.secondary,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      child: Text(
+                        'Resturi',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.secondary,
+                        ),
                       ),
                     ),
                   ),
@@ -823,19 +980,62 @@ class _MealTileContent extends ConsumerWidget {
                   ),
                 ],
                 const Spacer(),
+                if (r != null) ...[
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints(minWidth: 28, minHeight: 28),
+                    tooltip: 'Mai multe ca aceasta',
+                    icon: const Icon(
+                      Icons.thumb_up_outlined,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+                    onPressed: () async {
+                      HapticFeedback.lightImpact();
+                      await repo.feedbackMoreLikeThis(r);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Am reținut! Vei primi mai multe rețete ca „${r.title}”.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints(minWidth: 28, minHeight: 28),
+                    tooltip: 'Nu mai vreau rețete ca aceasta',
+                    icon: const Icon(
+                      Icons.thumb_down_outlined,
+                      size: 16,
+                      color: AppColors.danger,
+                    ),
+                    onPressed: () => _showLessLikeThisSheet(
+                      context,
+                      ref,
+                      recipe: r,
+                      mealItem: item,
+                    ),
+                  ),
+                ],
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
                   constraints:
-                      const BoxConstraints(minWidth: 30, minHeight: 28),
+                      const BoxConstraints(minWidth: 28, minHeight: 28),
                   tooltip: m.isLocked
                       ? 'Deblochează masa'
-                      : 'Blochează masa (păstrată la regenerare)',
+                      : 'Blochează masa',
                   icon: Icon(
-                    m.isLocked
-                        ? Icons.lock_rounded
-                        : Icons.lock_open_rounded,
-                    size: 17,
+                    m.isLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
+                    size: 16,
                     color: m.isLocked
                         ? AppColors.secondary
                         : scheme.onSurfaceVariant,
@@ -849,7 +1049,7 @@ class _MealTileContent extends ConsumerWidget {
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
                   constraints:
-                      const BoxConstraints(minWidth: 30, minHeight: 28),
+                      const BoxConstraints(minWidth: 28, minHeight: 28),
                   tooltip: 'Schimbă rețeta (Swap)',
                   icon: const Icon(Icons.swap_horiz_rounded, size: 18),
                   onPressed: () => showSwapRecipeSheet(
@@ -936,7 +1136,7 @@ class _MealTileContent extends ConsumerWidget {
             if (r != null) ...[
               const SizedBox(height: 4),
               Text(
-                '${m.isLeftover ? 'Reîncălzire' : '${r.totalMinutes} min'} • ${m.servings} porții • ${r.kcalPerServing} kcal • ${r.cuisine}',
+                '${item.effectiveKcal} kcal • P ${item.effectiveProtein.round()}g • C ${item.effectiveCarbs.round()}g • G ${item.effectiveFat.round()}g • ${m.isLeftover ? '0 min' : '${r.totalMinutes} min'}',
                 style: TextStyle(
                   fontSize: 12,
                   color: scheme.onSurfaceVariant,
@@ -967,29 +1167,76 @@ class _MealTileContent extends ConsumerWidget {
       ),
     );
   }
-}
 
-class _MiniMacro extends StatelessWidget {
-  const _MiniMacro(this.value, this.label, this.color);
+  Future<void> _showLessLikeThisSheet(
+    BuildContext context,
+    WidgetRef ref, {
+    required Recipe recipe,
+    required PlannedMealWithRecipe mealItem,
+  }) async {
+    final repo = ref.read(plannerRepositoryProvider);
+    final cls = RecipeGymClassifier.classify(recipe, const []);
+    final detectedCat =
+        cls.dislikedTags.isNotEmpty ? cls.dislikedTags.first : null;
 
-  final String value;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: color,
-          ),
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.block_rounded, color: AppColors.danger),
+              title: Text('Blochează doar „${recipe.title}”'),
+              subtitle: const Text(
+                'Nu va mai apărea și o înlocuim imediat din plan',
+              ),
+              onTap: () async {
+                await repo.feedbackLessLikeThis(recipe: recipe);
+                final alts = await repo.getSwapSuggestions(
+                  weekStart: weekStart,
+                  mealType: mealItem.meal.mealType,
+                  currentRecipeId: recipe.id,
+                );
+                if (alts.isNotEmpty) {
+                  await repo.swapRecipe(mealItem.meal.id, alts.first.id);
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+            ),
+            ListTile(
+              leading:
+                  const Icon(Icons.thumb_down_rounded, color: AppColors.warning),
+              title: Text(
+                detectedCat != null
+                    ? 'Nu mai vreau rețete de tip „$detectedCat”'
+                    : 'Mai puține rețete de tip ${recipe.imageCategory} / ${recipe.proteinSource}',
+              ),
+              subtitle: const Text(
+                'Blochează rețeta și penalizează/exclude stilul ei pe viitor',
+              ),
+              onTap: () async {
+                await repo.feedbackLessLikeThis(
+                  recipe: recipe,
+                  penalizeTag: 'cat:${recipe.imageCategory}',
+                  addDislikedCategory: detectedCat,
+                );
+                final alts = await repo.getSwapSuggestions(
+                  weekStart: weekStart,
+                  mealType: mealItem.meal.mealType,
+                  currentRecipeId: recipe.id,
+                );
+                if (alts.isNotEmpty) {
+                  await repo.swapRecipe(mealItem.meal.id, alts.first.id);
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
         ),
-        Text(label, style: Theme.of(context).textTheme.labelSmall),
-      ],
+      ),
     );
   }
 }

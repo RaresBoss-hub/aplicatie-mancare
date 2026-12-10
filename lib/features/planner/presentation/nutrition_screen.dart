@@ -40,10 +40,10 @@ List<DayNutritionSummary> computeWeeklyNutrition(
 
     for (final m in meals) {
       if (isSameDay(m.meal.date, day) && m.recipe != null) {
-        kcal += m.recipe!.kcalPerServing;
-        prot += m.recipe!.proteinPerServing;
-        carbs += m.recipe!.carbsPerServing;
-        fat += m.recipe!.fatPerServing;
+        kcal += m.effectiveKcal;
+        prot += m.effectiveProtein;
+        carbs += m.effectiveCarbs;
+        fat += m.effectiveFat;
         count++;
       }
     }

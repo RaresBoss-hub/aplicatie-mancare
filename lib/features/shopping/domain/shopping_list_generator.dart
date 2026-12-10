@@ -49,7 +49,7 @@ class ShoppingListGenerator {
       if (filterDate != null && !isSameDay(meal.date, filterDate)) continue;
 
       final ings = ingredientsByRecipe[recipe.id] ?? const [];
-      final scale = meal.servings /
+      final scale = (meal.servings * meal.servingsScale) /
           (recipe.defaultServings > 0 ? recipe.defaultServings : 1);
 
       for (final item in ings) {

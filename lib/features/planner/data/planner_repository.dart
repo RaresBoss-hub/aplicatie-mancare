@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:masamea/core/constants/diets_and_allergens.dart';
 import 'package:masamea/core/database/app_database.dart';
@@ -18,6 +20,16 @@ class PlannedMealWithRecipe {
       recipe?.title ?? meal.customTitle ?? 'Masă fără gătit';
 
   bool get isDiningOut => recipe == null && meal.customTitle != null;
+
+  /// Macro-uri efective per persoană ținând cont de `meal.servingsScale`.
+  int get effectiveKcal =>
+      recipe == null ? 0 : (recipe!.kcalPerServing * meal.servingsScale).round();
+  double get effectiveProtein =>
+      recipe == null ? 0 : recipe!.proteinPerServing * meal.servingsScale;
+  double get effectiveCarbs =>
+      recipe == null ? 0 : recipe!.carbsPerServing * meal.servingsScale;
+  double get effectiveFat =>
+      recipe == null ? 0 : recipe!.fatPerServing * meal.servingsScale;
 }
 
 class PlannerRepository {
@@ -102,7 +114,8 @@ class PlannerRepository {
         .toList();
   }
 
-  /// Generează și salvează planul săptămânal păstrând mesele blocate (`isLocked`).
+  /// Generează și salvează planul săptămânal păstrând mesele blocate (`isLocked`)
+  /// și salvând `servingsScale` pentru încadrarea zilnică în țintele de calorii/proteine.
   Future<int> generateAndSaveWeek({
     required DateTime weekStart,
     PlanGenerationOptions options = const PlanGenerationOptions(),
@@ -133,7 +146,6 @@ class PlannerRepository {
     }
 
     await _db.transaction(() async {
-      // Șterge doar mesele neblocate din planul curent
       await (_db.delete(_db.plannedMeals)
             ..where(
               (m) => m.mealPlanId.equals(plan.id) & m.isLocked.equals(false),
@@ -152,6 +164,7 @@ class PlannerRepository {
               mealType: slot.mealType,
               recipeId: Value(slot.recipe.id),
               servings: Value(slot.servings),
+              servingsScale: Value(slot.servingsScale),
               isLocked: const Value(false),
               isLeftover: Value(slot.isLeftover),
               sourcePlannedMealId: Value(
@@ -169,6 +182,60 @@ class PlannerRepository {
     return generated.length;
   }
 
+  /// Feedback „Mai multe ca aceasta”: crește scorul acestei categorii/surse proteice la generările viitoare.
+  Future<void> feedbackMoreLikeThis(Recipe recipe) async {
+    final prefs = await _db.getPreferences();
+    final boosted = <String>{
+      ...prefs.boostedTags,
+      'protein:${recipe.proteinSource}',
+      'cat:${recipe.imageCategory}',
+    };
+    final penalized = <String>{...prefs.penalizedTags}
+      ..remove('protein:${recipe.proteinSource}')
+      ..remove('cat:${recipe.imageCategory}');
+
+    await _db.savePreferences(
+      UserPreferencesTableCompanion(
+        boostedTagsJson: Value(jsonEncode(boosted.toList())),
+        penalizedTagsJson: Value(jsonEncode(penalized.toList())),
+      ),
+    );
+  }
+
+  /// Feedback „Nu mai vreau rețete ca aceasta”: blochează rețeta și opțional penalizează/exclude tag-ul.
+  Future<void> feedbackLessLikeThis({
+    required Recipe recipe,
+    bool blockRecipe = true,
+    String? penalizeTag,
+    String? addDislikedCategory,
+  }) async {
+    if (blockRecipe) {
+      await (_db.update(_db.recipes)..where((r) => r.id.equals(recipe.id)))
+          .write(const RecipesCompanion(isBlocked: Value(true)));
+    }
+
+    final prefs = await _db.getPreferences();
+    final penalized = <String>{...prefs.penalizedTags};
+    final boosted = <String>{...prefs.boostedTags};
+    final disliked = <String>{...prefs.dislikedCategories};
+
+    if (penalizeTag != null && penalizeTag.isNotEmpty) {
+      penalized.add(penalizeTag);
+      boosted.remove(penalizeTag);
+    }
+    if (addDislikedCategory != null && addDislikedCategory.isNotEmpty) {
+      disliked.add(addDislikedCategory);
+    }
+
+    await _db.savePreferences(
+      UserPreferencesTableCompanion(
+        penalizedTagsJson: Value(jsonEncode(penalized.toList())),
+        boostedTagsJson: Value(jsonEncode(boosted.toList())),
+        dislikedCategoriesJson: Value(jsonEncode(disliked.toList())),
+      ),
+    );
+  }
+
   Future<void> toggleLock(String plannedMealId, bool currentValue) async {
     await (_db.update(_db.plannedMeals)
           ..where((m) => m.id.equals(plannedMealId)))
@@ -184,6 +251,7 @@ class PlannerRepository {
         customTitle: const Value(null),
         isLeftover: const Value(false),
         sourcePlannedMealId: const Value(null),
+        servingsScale: const Value(1.0),
       ),
     );
   }
@@ -205,6 +273,7 @@ class PlannerRepository {
     required String mealType,
     required String recipeId,
     int? servings,
+    double servingsScale = 1.0,
     bool isLeftover = false,
     String? sourcePlannedMealId,
   }) async {
@@ -213,7 +282,6 @@ class PlannerRepository {
     final targetDate = dateOnly(date);
 
     await _db.transaction(() async {
-      // Înlocuiește eventualul slot existent pentru acea zi + tip masă
       await (_db.delete(_db.plannedMeals)
             ..where(
               (m) =>
@@ -231,6 +299,7 @@ class PlannerRepository {
               mealType: mealType,
               recipeId: Value(recipeId),
               servings: Value(servings ?? prefs.householdSize),
+              servingsScale: Value(servingsScale),
               isLeftover: Value(isLeftover),
               sourcePlannedMealId: Value(sourcePlannedMealId),
               sortOrder: Value(MealType.fromKey(mealType).sortOrder),
@@ -264,9 +333,11 @@ class PlannerRepository {
               date: targetDate,
               mealType: mealType,
               recipeId: const Value(null),
-              customTitle: Value(label.trim().isEmpty
-                  ? 'Masă în oraș / fără gătit'
-                  : label.trim()),
+              customTitle: Value(
+                label.trim().isEmpty
+                    ? 'Masă în oraș / fără gătit'
+                    : label.trim(),
+              ),
               servings: const Value(1),
               isLocked: const Value(true),
               sortOrder: Value(MealType.fromKey(mealType).sortOrder),
@@ -275,7 +346,6 @@ class PlannerRepository {
     });
   }
 
-  /// Mută o masă pe altă zi/slot (drag & drop). Dacă destinația are deja o masă, le inversează!
   Future<void> moveOrSwapMeal({
     required String draggedMealId,
     required DateTime targetDate,
@@ -287,7 +357,8 @@ class PlannerRepository {
     if (dragged == null) return;
 
     final destDate = dateOnly(targetDate);
-    if (isSameDay(dragged.date, destDate) && dragged.mealType == targetMealType) {
+    if (isSameDay(dragged.date, destDate) &&
+        dragged.mealType == targetMealType) {
       return;
     }
 
@@ -328,7 +399,6 @@ class PlannerRepository {
     });
   }
 
-  /// Creează o masă de tip „Resturi / Meal prep” pentru ziua următoare și dublează porțiile mesei sursă.
   Future<void> addLeftoverForNextDay(PlannedMeal source) async {
     if (source.recipeId == null) return;
     final nextDay = source.date.add(const Duration(days: 1));
@@ -339,6 +409,7 @@ class PlannerRepository {
       mealType: source.mealType,
       recipeId: source.recipeId!,
       servings: prefs.householdSize,
+      servingsScale: source.servingsScale,
       isLeftover: true,
       sourcePlannedMealId: source.id,
     );
@@ -371,7 +442,6 @@ class PlannerRepository {
     }
   }
 
-  /// Copiază întregul plan dintr-o săptămână în alta (păstrând structura zilelor Lun–Dum).
   Future<int> copyWeekPlan({
     required DateTime fromWeekStart,
     required DateTime toWeekStart,
@@ -409,6 +479,7 @@ class PlannerRepository {
               recipeId: Value(m.recipeId),
               customTitle: Value(m.customTitle),
               servings: Value(m.servings),
+              servingsScale: Value(m.servingsScale),
               isLocked: Value(m.isLocked),
               isCooked: const Value(false),
               isLeftover: Value(m.isLeftover),

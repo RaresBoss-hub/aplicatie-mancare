@@ -9,6 +9,7 @@ import 'package:masamea/core/database/seed_loader.dart';
 import 'package:masamea/features/planner/data/planner_repository.dart';
 import 'package:masamea/features/planner/domain/date_utils.dart';
 import 'package:masamea/features/planner/domain/meal_plan_generator.dart';
+import 'package:masamea/features/profile/domain/nutrition_calculator.dart';
 
 void main() {
   late AppDatabase db;
@@ -40,10 +41,116 @@ void main() {
       options: const PlanGenerationOptions(seed: 42),
     );
 
-    // 7 zile × 3 mese implicite = 21 sloturi
     expect(slots.length, 21);
     final ids = slots.map((s) => s.recipe.id).toList();
     expect(ids.toSet().length, ids.length);
+  });
+
+  test('hits daily targets within ±5% kcal and >=90% protein for gym profile',
+      () async {
+    await db.savePreferences(
+      UserPreferencesTableCompanion(
+        sex: const drift.Value('male'),
+        age: const drift.Value(27),
+        heightCm: const drift.Value(180),
+        weightKg: const drift.Value(80),
+        activityLevel: const drift.Value('moderate'),
+        fitnessGoal: const drift.Value('cut'),
+        weeklyRateKg: const drift.Value(-0.5),
+        eatingStyle: const drift.Value('omnivor_gym'),
+        enabledMealTypesJson:
+            drift.Value(jsonEncode(['mic_dejun', 'pranz', 'cina', 'gustare'])),
+        maxCookMinutesPerDay: const drift.Value(60),
+      ),
+    );
+    final prefs = await db.getPreferences();
+    final targets = NutritionCalculator.resolveEffectiveTargets(prefs);
+    final monday = DateTime(2026, 12, 7);
+
+    final slots = MealPlanGenerator.generateWeek(
+      weekStart: monday,
+      allRecipes: allRecipes,
+      ingredientsByRecipe: ingsByRecipe,
+      prefs: prefs,
+      options: const PlanGenerationOptions(seed: 101),
+    );
+
+    final days = daysOfWeek(monday);
+    for (final day in days) {
+      final daySlots = slots.where((s) => isSameDay(s.date, day)).toList();
+      expect(daySlots, isNotEmpty);
+
+      final dayKcal = daySlots.fold<double>(
+        0,
+        (sum, s) => sum + s.recipe.kcalPerServing * s.servingsScale,
+      );
+      final dayProt = daySlots.fold<double>(
+        0,
+        (sum, s) => sum + s.recipe.proteinPerServing * s.servingsScale,
+      );
+
+      expect(
+        dayKcal,
+        inInclusiveRange(targets.targetKcal * 0.95, targets.targetKcal * 1.05),
+        reason: 'Day $day kcal=$dayKcal vs target=${targets.targetKcal}',
+      );
+      expect(
+        dayProt,
+        greaterThanOrEqualTo(targets.proteinGrams * 0.90),
+        reason: 'Day $day prot=$dayProt vs min=${targets.proteinGrams * 0.90}',
+      );
+    }
+  });
+
+  test('excludes salads and hummus by default, and caps salads to <=1 when enabled',
+      () async {
+    final prefsDefault = await db.getPreferences();
+    expect(prefsDefault.dislikedCategories, containsAll(['salate', 'humus']));
+
+    final defaultSlots = MealPlanGenerator.generateWeek(
+      weekStart: DateTime(2026, 12, 7),
+      allRecipes: allRecipes,
+      ingredientsByRecipe: ingsByRecipe,
+      prefs: prefsDefault,
+      options: const PlanGenerationOptions(seed: 55),
+    );
+
+    for (final s in defaultSlots) {
+      final cls = RecipeGymClassifier.classify(
+        s.recipe,
+        ingsByRecipe[s.recipe.id] ?? const [],
+      );
+      expect(cls.isSalad, isFalse, reason: 'Salad slipped in: ${s.recipe.title}');
+      expect(
+        cls.dislikedTags.contains('humus'),
+        isFalse,
+        reason: 'Hummus slipped in: ${s.recipe.title}',
+      );
+    }
+
+    // Reactivează salatele -> maxim 1 salată pe săptămână
+    await db.savePreferences(
+      UserPreferencesTableCompanion(
+        dislikedCategoriesJson: drift.Value(jsonEncode([])),
+      ),
+    );
+    final prefsAllowSalads = await db.getPreferences();
+    final withSalads = MealPlanGenerator.generateWeek(
+      weekStart: DateTime(2026, 12, 7),
+      allRecipes: allRecipes,
+      ingredientsByRecipe: ingsByRecipe,
+      prefs: prefsAllowSalads,
+      options: const PlanGenerationOptions(seed: 55),
+    );
+    final saladCount = withSalads
+        .where(
+          (s) => RecipeGymClassifier.classify(
+            s.recipe,
+            ingsByRecipe[s.recipe.id] ?? const [],
+          ).isSalad,
+        )
+        .length;
+    expect(saladCount, lessThanOrEqualTo(1));
   });
 
   test('strictly respects diets, allergens, excluded ingredients, and blocks',
@@ -51,14 +158,15 @@ void main() {
     await db.savePreferences(
       UserPreferencesTableCompanion(
         dietsJson: drift.Value(jsonEncode(['post_ortodox', 'fara_gluten'])),
+        eatingStyle: const drift.Value('vegan'),
         excludedAllergensJson: drift.Value(jsonEncode(['nuci', 'susan'])),
         excludedIngredientsJson: drift.Value(jsonEncode(['ciuperci'])),
+        dislikedCategoriesJson: drift.Value(jsonEncode([])),
         enabledMealTypesJson: drift.Value(jsonEncode(['pranz', 'cina'])),
       ),
     );
     final prefs = await db.getPreferences();
 
-    // Blochează o rețetă vegană/post eligibilă
     final blockedId = allRecipes
         .firstWhere(
           (r) =>
@@ -118,7 +226,6 @@ void main() {
     expect(stillLocked.meal.recipeId, firstRecipe.id);
     expect(stillLocked.meal.servings, 4);
 
-    // Rețeta blocată nu apare de 2 ori în săptămână
     final occurrences =
         after.where((m) => m.meal.recipeId == firstRecipe.id).length;
     expect(occurrences, 1);
@@ -174,7 +281,6 @@ void main() {
     final mondayMeal =
         before.firstWhere((m) => isSameDay(m.meal.date, monday)).meal;
 
-    // Drag & drop swap între luni prânz și marți cină
     await repo.moveOrSwapMeal(
       draggedMealId: mondayMeal.id,
       targetDate: tuesday,
@@ -189,7 +295,6 @@ void main() {
     expect(nowOnMonday.meal.recipeId, allRecipes[1].id);
     expect(nowOnTuesday.meal.recipeId, allRecipes[0].id);
 
-    // Copiere săptămână în săptămâna următoare
     final copied = await repo.copyWeekPlan(
       fromWeekStart: monday,
       toWeekStart: nextMonday,
